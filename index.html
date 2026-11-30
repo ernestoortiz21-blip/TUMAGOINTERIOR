@@ -90,18 +90,18 @@ body.gallery-open{overflow:hidden}
 @media(max-width:650px){.booking-timezone{padding:9px 13px;gap:9px}.booking-timezone strong{font-size:.78rem}.booking-timezone p{font-size:.72rem;line-height:1.4}}
 
 /* Emblema oficial: animación de entrada, sin alterar la imagen original. */
-.hero-emblem{position:relative;width:112px;height:112px;margin:0 0 17px;display:grid;place-items:center;isolation:isolate;color:var(--gold);pointer-events:none}
+.hero-emblem{position:relative;width:clamp(174px,16vw,224px);height:clamp(174px,16vw,224px);margin:0 0 20px;display:grid;place-items:center;isolation:isolate;color:var(--gold);pointer-events:none}
 .hero-emblem[hidden]{display:none}
 .emblem-aura{position:absolute;inset:-12px;border-radius:50%;background:radial-gradient(circle,#49334e75 0%,#c4a26512 45%,transparent 72%);opacity:.8;animation:emblem-aura-in 3.6s ease-out both}
 .emblem-orbit{position:absolute;inset:0;width:100%;height:100%;animation:emblem-orbit-in 3.6s cubic-bezier(.15,.7,.25,1) both}
-.emblem-core{position:relative;width:75%;height:75%;display:grid;place-items:center;animation:emblem-reveal 1.65s cubic-bezier(.17,.8,.25,1) both}
+.emblem-core{position:relative;width:79%;height:79%;display:grid;place-items:center;animation:emblem-reveal 1.65s cubic-bezier(.17,.8,.25,1) both}
 .emblem-core img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #c4a26535)}
-.emblem-glint{position:absolute;top:10%;right:12%;color:#e8c98c;font-size:16px;opacity:.85;animation:emblem-spark 2.8s ease-out both}
+.emblem-glint{position:absolute;top:10%;right:12%;color:#e8c98c;font-size:22px;opacity:.85;animation:emblem-spark 2.8s ease-out both}
 @keyframes emblem-reveal{0%{opacity:0;transform:scale(.62) rotate(-17deg)}65%{opacity:1;transform:scale(1.055) rotate(2deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes emblem-orbit-in{0%{opacity:0;transform:rotate(-145deg) scale(.8)}40%{opacity:1}100%{opacity:1;transform:rotate(0) scale(1)}}
 @keyframes emblem-aura-in{0%{opacity:0;transform:scale(.6)}45%{opacity:1;transform:scale(1.18)}100%{opacity:.8;transform:scale(1)}}
 @keyframes emblem-spark{0%,32%{opacity:0;transform:scale(.4)}48%{opacity:1;transform:scale(1.3)}70%,100%{opacity:.85;transform:scale(1)}}
-@media(max-width:650px){.hero-emblem{width:88px;height:88px;margin-bottom:12px}}
+@media(max-width:650px){.hero-emblem{width:clamp(156px,48vw,198px);height:clamp(156px,48vw,198px);margin:0 auto 24px}.emblem-glint{font-size:19px}}
 @media(prefers-reduced-motion:reduce){.hero-emblem,.hero-emblem *{animation:none!important;transform:none!important}}
 </style>
 <link rel="stylesheet" href="https://assets.calendly.com/assets/external/widget.css">
