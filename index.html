@@ -238,6 +238,16 @@ body.gallery-open{overflow:hidden}
 .session-topics{list-style:none;counter-reset:session-point;padding:0;margin:0 0 12px;color:var(--muted);font-size:.86rem}
 .session-topics li{counter-increment:session-point;display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid #c4a26520;margin:0}
 .session-topics li::before{content:counter(session-point,decimal-leading-zero);color:var(--gold);font-size:.72rem;min-width:2ch;font-variant-numeric:tabular-nums}
+
+/* Menú móvil dorado, desplegable y accesible. */
+@media(max-width:650px){
+ .site-header .menu{background:var(--gold);border-color:var(--gold);color:var(--bg)}
+ .site-header .nav.open{background:var(--gold);color:var(--bg);border-bottom-color:#8b6b38;box-shadow:0 12px 26px #14121050}
+ .site-header .nav a{color:var(--bg);font-weight:550;padding:9px 10px;border-bottom:1px solid #14121020}
+ .site-header .nav a:last-child{border-bottom:0}
+ .site-header .nav a:hover,.site-header .nav a:focus-visible{color:var(--bg);background:#f1e8d84d;text-shadow:none}
+ .site-header .nav a:focus-visible{outline-color:var(--bg);outline-offset:1px}
+}
 </style>
 <link rel="stylesheet" href="https://assets.calendly.com/assets/external/widget.css">
 <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
