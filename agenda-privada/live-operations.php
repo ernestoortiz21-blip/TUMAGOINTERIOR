@@ -64,6 +64,28 @@ function tmiLiveCaptureOperation(string $id):string{
     $response=tmiLiveTransportPost($claimed,'capture');
     return tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFinalize($rows,$id,$response,$merchant,time()));
 }
+// Read-only recovery of previously initiated captures, never a new capture.
+function tmiLiveRecoveryRun():array{
+    if(PHP_SAPI!=='cli')throw new DomainException('Solo CLI.');
+    $cfg=tmiLiveTransportConfig();$merchant=$cfg['merchant_id']??'';
+    if(!is_string($merchant)||!preg_match('/^[A-Z0-9]{8,40}$/D',$merchant))throw new DomainException('Comercio no configurado.');
+    $counts=['reconciled'=>0,'pending'=>0,'errors'=>0];
+    $r=tmiLiveLedgerStore(function(array &$rows){
+        $now=time();$eligible=[];
+        foreach($rows as $i=>$row)if($row['status']==='capture_pending'&&($row['recovery_attempt_at']??0)<=$now-300)$eligible[]=$i;
+        usort($eligible,fn($a,$b)=>($rows[$a]['recovery_attempt_at']??0)<=>($rows[$b]['recovery_attempt_at']??0));
+        if(!$eligible)return null;
+        $i=$eligible[0];$rows[$i]['recovery_attempt_at']=$now;return $rows[$i];
+    });
+    if($r===null)return $counts;
+    try{
+        $response=tmiLiveTransportGet($r['order']);
+        if(($response['status']??null)!=='COMPLETED'){$counts['pending']++;return $counts;}
+        tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFinalize($rows,$r['id'],$response,$merchant,time()));
+        $counts['reconciled']++;
+    }catch(Throwable $e){$counts['errors']++;}
+    return $counts;
+}
 function tmiLiveOperationsSelfTest():int{
     $n=0;$now=2000000000;$id=str_repeat('a',24);
     $r=['id'=>$id,'environment'=>'live','service'=>'tarot','price_cents'=>3000,'start'=>$now+172800,'end'=>$now+178200,'status'=>'held','expires'=>$now+1200];
