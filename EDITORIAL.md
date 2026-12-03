@@ -11,4 +11,4 @@
 ## Suscripciones
 - Actualizar /blog/feed.xml en cada publicación (RSS 2.0, enlaces absolutos, GUID estable y fecha RFC 822); conservar entradas previas.
 - RSS disponible en la página del blog y al final de cada artículo. Los avisos dependen del lector RSS del usuario.
-- Newsletter por correo pendiente de proveedor autorizado: integrar formulario alojado con consentimiento explícito, doble confirmación, información de privacidad y baja; conectar feed RSS a campañas de novedades. No guardar datos personales en GitHub ni fingir altas. Verificar alta, confirmación y baja antes de anunciar que el correo está activo.
+- Newsletter propia en PHP, datos privados fuera de public_html, altas por doble confirmación y baja. Configuración de Hostinger y prueba de entrega requeridas antes de anunciar que el correo está activo. Mantener el feed en cada publicación; el cron del servidor descubre nuevas entradas y encola avisos.
