@@ -57,13 +57,20 @@ function tmiConfirmationSmtpSend(array $cfg,array $r,string $zone):bool{
   return $result!==false&&$status>=200&&$status<300;
  }finally{curl_close($ch);}
 }
-function tmiConfirmationTestMail(array $r):void{
+function tmiConfirmationRetryAllowed(array $r):bool{
+ return ($r['id']??'')==='14acb5db734c62170f69c8e7'&&($r['smtp_test']??'')==='attempted'&&empty($r['smtp_retry_at'])&&is_int($r['smtp_test_at']??null)&&time()-$r['smtp_test_at']>=120;
+}
+function tmiConfirmationTestMail(array $r,bool $retry=false):void{
  if($r['kind']!=='paid'||!is_string($r['meet']??null)||!tmiGoogleMeetValid($r['meet']))throw new DomainException('Primero genera el enlace de Google Meet.');
  $cfg=tmiConfirmationSmtpConfig();$id=$r['id'];
  // Mark before transport: an uncertain delivery is not automatically repeated.
- $fresh=tmiPreviewStore(function(array &$rows)use($id){
+ $fresh=tmiPreviewStore(function(array &$rows)use($id,$retry){
   foreach($rows as &$row)if($row['id']===$id&&$row['kind']==='paid'){
-   if(!empty($row['smtp_test']))throw new DomainException('Ya hay un intento SMTP para esta reserva. Comprueba el buzón antes de repetir.');
+   if($retry){
+    if(!tmiConfirmationRetryAllowed($row))throw new DomainException('Reintento no disponible. Revisa el buzón.');
+    $row['smtp_previous_attempt']=['status'=>$row['smtp_test'],'at'=>$row['smtp_test_at']];
+    $row['smtp_retry_at']=time();
+   }elseif(!empty($row['smtp_test']))throw new DomainException('Ya hay un intento SMTP para esta reserva. Comprueba el buzón antes de repetir.');
    if(!is_string($row['meet']??null)||!tmiGoogleMeetValid($row['meet']))throw new DomainException('Meet no disponible.');
    $row['smtp_test']='attempted';$row['smtp_test_at']=time();return $row;
   }throw new DomainException('Reserva no encontrada.');
