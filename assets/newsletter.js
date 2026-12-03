@@ -27,7 +27,7 @@
    const data=await r.json();
    if(r.ok&&data.ok===true){
     form.reset();
-    show('success','¡Solicitud enviada correctamente!','Si aún no has confirmado tu suscripción, recibirás un correo de confirmación. El envío puede tardar hasta 30 minutos en condiciones normales. Revisa también la carpeta de spam y confirma tu alta desde el enlace del mensaje.');
+    show('success','¡Solicitud enviada correctamente!','Si aún no has confirmado tu suscripción, intentaremos enviarte el correo de confirmación de inmediato. Revisa tu bandeja de entrada y spam. Si el envío se retrasa, el sistema lo reintentará automáticamente.');
    }else{
     show('error','No se pudo completar la solicitud',typeof data.message==='string'?data.message:'Inténtalo de nuevo más tarde.');
    }

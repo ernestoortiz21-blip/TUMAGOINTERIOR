@@ -90,6 +90,38 @@ function deliver(array $c, string $to, string $subject, string $body, string $un
     $subject='=?UTF-8?B?'.base64_encode(preg_replace('/[\r\n]+/',' ',$subject)).'?=';
     return mail($to,$subject,chunk_split(base64_encode($body)), $headers);
 }
+// Web requests can process only their own confirmation; campaigns remain CLI-only.
+function processJob(array $c, ?string $onlyKey=null): ?bool {
+    return state($c,function(array &$s)use($c,$onlyKey){
+                $now=time();clean($s,$now);
+                if(count($s['sent'])>=80) return null;
+                // Confirmaciones primero. Se limita el número de intentos incluso si el MTA falla.
+                $keys=$onlyKey===null?array_keys($s['jobs']):(isset($s['jobs'][$onlyKey])?[$onlyKey]:[]);
+                usort($keys,fn($a,$b)=>($s['jobs'][$a]['kind']==='confirm'?0:1)<=>($s['jobs'][$b]['kind']==='confirm'?0:1) ?: $s['jobs'][$a]['created']<=>$s['jobs'][$b]['created']);
+                foreach($keys as $key){
+                    $j=$s['jobs'][$key];$sub=$s['subscribers'][$j['id']]??null;
+                    if($onlyKey!==null && $j['kind']!=='confirm')continue;
+                    if(!$sub || $j['created']<$now-7*DAY || ($j['kind']==='post'&&$sub['status']!=='active') || ($j['kind']==='confirm'&&$sub['status']!=='pending')){unset($s['jobs'][$key]);continue;}
+                    if($j['due']>$now)continue;
+                    $s['sent'][]=$now;
+                    if($j['kind']==='confirm'){
+                        $subject='Confirma tu suscripción a Tu Mago Interior';
+                        $body="Hola,\n\nHas solicitado recibir las nuevas lecturas de Tu Mago Interior. Para confirmar tu suscripción, abre este enlace y pulsa confirmar:\n".endpoint('confirm',$sub['confirm_token'])."\n\nEl enlace caduca en 7 días. Si no solicitaste la suscripción, puedes ignorar este mensaje.\n\nTu Mago Interior\n".SITE;
+                        $unsub='';
+                    }else{
+                        $post=$j['post'];$subject=$post['title'];
+                        $unsub=endpoint('unsubscribe',$sub['unsubscribe_token']);
+                        $body="Una nueva reflexión en Tu Mago Interior\n\n".$post['title']."\n\n".$post['description']."\n\nLeer el artículo:\n".$post['url']."\n\nRecibes este mensaje porque confirmaste tu suscripción al blog.\nCancelar suscripción: ".$unsub."\n\nTu Mago Interior\n".SITE;
+                    }
+                    // Se mantiene el bloqueo durante la entrega para que una baja no compita con este envío.
+                    $ok=deliver($c,$sub['email'],$subject,$body,$unsub);
+                    if($ok)unset($s['jobs'][$key]);
+                    else{++$j['attempts'];if($j['attempts']>=5)unset($s['jobs'][$key]);else{$j['due']=$now+min(DAY,3600*(2**($j['attempts']-1)));$s['jobs'][$key]=$j;}}
+                    return $ok;
+                }
+                return null;
+            });
+}
 function worker(array $c): void {
     $guard=fopen($c['dir'].'/worker.lock','c+');
     if (!$guard || !flock($guard, LOCK_EX|LOCK_NB)) {echo "Worker already running\n";return;}
@@ -112,34 +144,7 @@ function worker(array $c): void {
         });
         $attempted=0;$accepted=0;
         for($i=0;$i<8;$i++){
-            $jobResult=state($c,function(array &$s)use($c){
-                $now=time();clean($s,$now);
-                if(count($s['sent'])>=80) return null;
-                // Confirmaciones primero. Se limita el número de intentos incluso si el MTA falla.
-                $keys=array_keys($s['jobs']);
-                usort($keys,fn($a,$b)=>($s['jobs'][$a]['kind']==='confirm'?0:1)<=>($s['jobs'][$b]['kind']==='confirm'?0:1) ?: $s['jobs'][$a]['created']<=>$s['jobs'][$b]['created']);
-                foreach($keys as $key){
-                    $j=$s['jobs'][$key];$sub=$s['subscribers'][$j['id']]??null;
-                    if(!$sub || $j['created']<$now-7*DAY || ($j['kind']==='post'&&$sub['status']!=='active') || ($j['kind']==='confirm'&&$sub['status']!=='pending')){unset($s['jobs'][$key]);continue;}
-                    if($j['due']>$now)continue;
-                    $s['sent'][]=$now;
-                    if($j['kind']==='confirm'){
-                        $subject='Confirma tu suscripción a Tu Mago Interior';
-                        $body="Hola,\n\nHas solicitado recibir las nuevas lecturas de Tu Mago Interior. Para confirmar tu suscripción, abre este enlace y pulsa confirmar:\n".endpoint('confirm',$sub['confirm_token'])."\n\nEl enlace caduca en 7 días. Si no solicitaste la suscripción, puedes ignorar este mensaje.\n\nTu Mago Interior\n".SITE;
-                        $unsub='';
-                    }else{
-                        $post=$j['post'];$subject=$post['title'];
-                        $unsub=endpoint('unsubscribe',$sub['unsubscribe_token']);
-                        $body="Una nueva reflexión en Tu Mago Interior\n\n".$post['title']."\n\n".$post['description']."\n\nLeer el artículo:\n".$post['url']."\n\nRecibes este mensaje porque confirmaste tu suscripción al blog.\nCancelar suscripción: ".$unsub."\n\nTu Mago Interior\n".SITE;
-                    }
-                    // Se mantiene el bloqueo durante la entrega para que una baja no compita con este envío.
-                    $ok=deliver($c,$sub['email'],$subject,$body,$unsub);
-                    if($ok)unset($s['jobs'][$key]);
-                    else{++$j['attempts'];if($j['attempts']>=5)unset($s['jobs'][$key]);else{$j['due']=$now+min(DAY,3600*(2**($j['attempts']-1)));$s['jobs'][$key]=$j;}}
-                    return $ok;
-                }
-                return null;
-            });
+            $jobResult=processJob($c);
             if($jobResult===null)break;
             $attempted++;if($jobResult)$accepted++;
         }
@@ -184,7 +189,13 @@ try {
         });
         if($result==='unavailable')$reply('La suscripción por correo no está disponible en este momento.',503);
         elseif($result==='rate')$reply('Demasiadas solicitudes. Inténtalo más tarde.',429);
-        else $reply('Si el correo es válido y aún no está suscrito, recibirás un mensaje de confirmación. Puede tardar unos minutos; revisa también el correo no deseado.');
+        else {
+            // Persist first, then process only the validated address's own queued confirmation.
+            // Shared lock, daily quota and retry schedule prevent concurrent duplicates.
+            try { processJob($c,'confirm-'.$id); }
+            catch(Throwable $e) { error_log('Newsletter: immediate confirmation deferred'); }
+            $reply('Solicitud recibida. Si falta confirmar tu alta, revisa tu correo y la carpeta de spam. Intentamos enviar la confirmación de inmediato; si el envío se retrasa, el sistema lo reintentará automáticamente.');
+        }
         exit;
     }
     if(in_array($action,['confirm','unsubscribe'],true)){
