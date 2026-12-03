@@ -33,6 +33,30 @@ function tmiPreviewLocal(int $stamp,string $zone,string $format='H:i'):string{
 function tmiPreviewPrivateMode(string $file,int $mode):bool{
     $p=@fileperms($file);return $p!==false && ($p&0777)===$mode && !is_link($file);
 }
+// Production credential check only. No order creation, capture or live booking route.
+function tmiLivePaypalCheck():string{
+    $file=DIR_PRIVATE.'/paypal-live.json';
+    if(!tmiPreviewPrivateMode($file,0600)||!is_file($file))throw new DomainException('Falta paypal-live.json privado con permisos 600.');
+    try{$raw=@file_get_contents($file);if($raw===false)throw new RuntimeException('Read');$cfg=json_decode($raw,true,8,JSON_THROW_ON_ERROR);}catch(Throwable $e){throw new DomainException('No se pudo leer la configuración privada de PayPal real.');}
+    unset($raw);
+    if(!is_array($cfg)||($cfg['environment']??null)!=='live'||($cfg['payments_enabled']??null)!==false)throw new DomainException('La configuración debe indicar live y mantener payments_enabled en false.');
+    foreach(['paypal_client_id','paypal_client_secret'] as $k){
+        $v=$cfg[$k]??null;
+        if(!is_string($v)||strlen($v)<15||strlen($v)>300||str_starts_with($v,'PEGAR_')||preg_match('/\s/',$v))throw new DomainException('Credenciales Live incompletas.');
+    }
+    if(!function_exists('curl_init'))throw new DomainException('cURL no disponible.');
+    $ch=curl_init('https://api-m.paypal.com/v1/oauth2/token');
+    if(!$ch)throw new DomainException('No se pudo iniciar la conexión.');
+    try{
+        if(!curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>'grant_type=client_credentials',CURLOPT_HTTPHEADER=>['Accept: application/json','Content-Type: application/x-www-form-urlencoded'],CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_USERPWD=>$cfg['paypal_client_id'].':'.$cfg['paypal_client_secret'],CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]))throw new RuntimeException('Options');
+        $raw=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
+        if($raw===false)throw new DomainException('No se pudo conectar con PayPal Live.');
+        if($status!==200)throw new DomainException('PayPal Live no autorizó la conexión (HTTP '.$status.'). Revisa las credenciales.');
+        $data=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
+        if(!is_string($data['access_token']??null)||$data['access_token']==='')throw new RuntimeException('Token');
+        return 'PayPal Live: autenticación aceptada. No se creó ninguna orden ni se realizó ningún cobro.';
+    }catch(DomainException $e){throw $e;}catch(Throwable $e){throw new DomainException('No se pudo completar el diagnóstico de PayPal Live.');}finally{curl_close($ch);unset($cfg,$data,$raw);}
+}
 function tmiPreviewKey():string{
     if(!tmiPreviewPrivateMode(DIR_PRIVATE,0700)||!tmiPreviewPrivateMode(DIR_PRIVATE.'/config.json',0600))throw new RuntimeException('Permisos');
     $raw=@file_get_contents(DIR_PRIVATE.'/config.json');if($raw===false)throw new RuntimeException('Config');
@@ -131,7 +155,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -170,6 +194,13 @@ try{
             $_SESSION['zone']=$tz;
             $_SESSION['flash']='Ficha ficticia validada. Selecciona fecha y hora para vincularla a una reserva Sandbox.';
             tmiPreviewRedirect(date('Y-m-d',strtotime('+1 day')),$svc);
+        }
+        if($action==='paypal_live_check'){
+            $step='paypal-live';
+            if(time()<($_SESSION['paypal_live_next']??0))throw new DomainException('Espera antes de repetir la comprobación.');
+            $_SESSION['paypal_live_next']=time()+30;
+            $_SESSION['flash']=tmiLivePaypalCheck();
+            tmiPreviewRedirect('','','book','paypal-live');
         }
         if($action==='smtp_diagnose'){
             $step='google';
@@ -343,7 +374,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 9.1.2</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 9.2</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -360,7 +391,13 @@ $selected=tmiPreviewQuery('start');$picked=null;foreach($available as $slot)if((
 $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'?['view'=>'admin']:[],$p)));
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
-<?php if($view==='book'&&$step==='consultantes'):?>
+<?php if($view==='book'&&$step==='paypal-live'):?>
+<section class="admin"><h2>PayPal real · Preparación</h2><div class="notice"><strong>Cobros reales desactivados</strong><p>Esta comprobación verifica únicamente la autenticación de la API Live. No crea órdenes, no captura dinero y no modifica las reservas Sandbox.</p></div>
+<p>Archivo privado: <?=tmiPreviewPrivateMode(DIR_PRIVATE.'/paypal-live.json',0600)?'Detectado con permisos 600':'Pendiente de configurar'?>.</p>
+<form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="paypal_live_check">Comprobar conexión PayPal Live</button></form>
+<h3>Tarifas definitivas</h3><?php foreach(SERVICES as $k=>$v):?><p><?=tmiPreviewH($v[0])?> · <?=$v[1]?> min · <?=number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.')?> €</p><?php endforeach;?>
+<p class="fine">La publicación exige completar el flujo de producción, la protección de datos, la conciliación de pagos y las pruebas de confirmaciones y recordatorios. Calendly continúa activo.</p></section>
+<?php elseif($view==='book'&&$step==='consultantes'):?>
 <section class="admin"><h2>Ficha del consultante · Vista previa 9.1</h2><div class="notice"><strong>Entorno privado de pruebas</strong><p>Utiliza exclusivamente datos ficticios. Esta pantalla prepara una ficha ficticia en la sesión. Al elegir horario se vincula a la reserva Sandbox y se guarda en el almacenamiento privado de pruebas. No introduzcas datos reales. La política de privacidad definitiva debe aprobarse antes de publicar.</p></div>
 <form method="post" action="?step=consultantes"><input type="hidden" name="csrf" value="<?=$csrf?>">
 <label class="formlabel" for="cn">Nombre y apellidos completos</label><p class="fine" id="cn-help">Es importante que escribas tu nombre completo, incluyendo todos tus nombres y apellidos. Evita utilizar abreviaturas o apodos.</p><input class="field" id="cn" name="name" maxlength="160" required aria-describedby="cn-help" autocomplete="name" placeholder="Todos tus nombres y apellidos">
