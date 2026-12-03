@@ -379,7 +379,7 @@ body{background:#fff;color:var(--light)}
 
 
 
-/* El Umbral: composición editorial, retrato en arco sin difuminados */
+/* El Umbral: composición editorial, retrato circular sin difuminados */
 .umbral-campaign{padding:0;background:#21102d;border:0}
 .umbral-campaign>.wrap{width:100%;max-width:none;margin:0}
 .umbral-banner{border:0;min-height:510px;grid-template-columns:1.04fr .96fr;align-items:center;background:linear-gradient(90deg,#140a1e35 0%,#1c102a12 60%,#140a1e18),url("assets/umbral-nebulosa.svg") center/cover no-repeat,#20112e;isolation:isolate}
@@ -390,13 +390,13 @@ body{background:#fff;color:var(--light)}
 .umbral-sub{color:#f8edda;font:400 clamp(1.05rem,1.6vw,1.4rem)/1.4 Georgia,serif;letter-spacing:.03em}
 .umbral-info{font-size:.87rem;color:#efe0f2}.umbral-price{font-size:2.4rem;color:#f1d38f}
 .umbral-cta{background:linear-gradient(110deg,#c59b4e,#f1d38f 54%,#c59b4e);color:#22122b;text-shadow:none}
-.umbral-photo{position:relative;min-width:0;min-height:0;width:min(78%,390px);aspect-ratio:4/5;justify-self:center;align-self:center;margin:34px 0;overflow:visible;background:none;-webkit-mask-image:none;mask-image:none;isolation:isolate}
-.umbral-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%;border-radius:50% 50% 4px 4px / 38% 38% 4px 4px;box-shadow:0 16px 50px #10071966;filter:none}
-.umbral-photo::before{content:'';position:absolute;inset:-9px -9px 0;border:1px solid #e8c98c95;border-bottom:0;border-radius:50% 50% 0 0 / 38% 38% 0 0;pointer-events:none;z-index:-1;background:none}
+.umbral-photo{position:relative;min-width:0;min-height:0;width:min(78%,430px);aspect-ratio:1/1;justify-self:center;align-self:center;margin:34px 0;overflow:visible;background:none;-webkit-mask-image:none;mask-image:none;isolation:isolate}
+.umbral-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 69%;border-radius:50%;box-shadow:0 16px 50px #10071966;filter:none}
+.umbral-photo::before{content:'';position:absolute;inset:-9px;border:1px solid #e8c98c95;border-radius:50%;pointer-events:none;z-index:-1;background:none}
 .umbral-photo::after{content:'✦';position:absolute;top:-23px;left:50%;right:auto;bottom:auto;transform:translateX(-50%);width:28px;height:28px;display:grid;place-items:center;font-size:21px;line-height:1;color:#f1d38f;text-shadow:0 0 14px #e8c98c90;background:none;pointer-events:none;z-index:2}
-@media(min-width:1440px){.umbral-photo{width:min(78%,430px)}}
+@media(min-width:1440px){.umbral-photo{width:min(78%,460px)}}
 @media(max-width:850px){.umbral-banner{min-height:420px}.umbral-copy{padding:30px 14px 30px 28px}.umbral-brand img{width:50px;height:50px}.umbral-info{font-size:.8rem}.umbral-photo{width:80%;margin:30px 0}}
-@media(max-width:650px){.umbral-banner{min-height:0;grid-template-columns:1fr;background-position:center}.umbral-copy{padding:8px 25px 34px}.umbral-photo{order:-1;width:min(66%,285px);min-height:0;aspect-ratio:4/5;max-height:none;margin:33px auto 13px;-webkit-mask-image:none;mask-image:none}.umbral-photo img{object-position:50% 100%}.umbral-photo::before{inset:-7px -7px 0}.umbral-photo::after{top:-21px}.umbral-brand img{width:48px;height:48px}.umbral-title{font-size:clamp(2.4rem,9vw,3.3rem)}.umbral-info{font-size:.8rem}}
+@media(max-width:650px){.umbral-banner{min-height:0;grid-template-columns:1fr;background-position:center}.umbral-copy{padding:8px 25px 34px}.umbral-photo{order:-1;width:min(76%,310px);min-height:0;aspect-ratio:1/1;max-height:none;margin:33px auto 13px;-webkit-mask-image:none;mask-image:none}.umbral-photo img{object-position:50% 69%}.umbral-photo::before{inset:-7px}.umbral-photo::after{top:-21px}.umbral-brand img{width:48px;height:48px}.umbral-title{font-size:clamp(2.4rem,9vw,3.3rem)}.umbral-info{font-size:.8rem}}
 </style>
 <link rel="stylesheet" href="https://assets.calendly.com/assets/external/widget.css">
 <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
