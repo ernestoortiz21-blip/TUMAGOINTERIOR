@@ -105,7 +105,7 @@ function tmiPayVerify(string $id):never{
    tmiPreviewStore(function(array &$rows)use($id,$cap){
     foreach($rows as &$row)if($row['id']===$id&&in_array($row['kind'],['hold','paid'],true)&&!empty($row['capture_started'])){
      if($row['kind']==='paid'&&($row['capture']??null)!==$cap['id'])throw new RuntimeException('MISMATCH');
-     $row['kind']='paid';$row['capture']=$cap['id'];$row['paid_at']=time();return;
+     if($row['kind']!=='paid'){$row['kind']='paid';$row['capture']=$cap['id'];$row['paid_at']=time();tmiMailQueueInit($row,$row['paid_at']);}return;
     }throw new RuntimeException('STORAGE');
    });
   }catch(Throwable $e){throw new DomainException('Captura aún no verificada. El horario permanece bloqueado; vuelve a verificar. No inicies otro pago.');}
