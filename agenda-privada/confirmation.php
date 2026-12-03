@@ -44,11 +44,14 @@ function tmiConfirmationSmtpDiagnose():string{
  }
  return implode(' · ',$results);
 }
-function tmiConfirmationSmtpSend(array $cfg,array $r,string $zone):bool{
+function tmiConfirmationSmtpSend(array $cfg,array $r,string $zone,string $type='confirm'):bool{
  $sender='tumagointerior@tumagointerior.es';$recipient='ernestoortiz21@gmail.com';
- $subject='=?UTF-8?B?'.base64_encode('[PRUEBA SMTP] Tu encuentro está confirmado · Tu Mago Interior').'?=';
- $headers=['Date: '.gmdate('D, d M Y H:i:s').' +0000','From: Tu Mago Interior <'.$sender.'>','To: <'.$recipient.'>','Reply-To: '.$sender,'Subject: '.$subject,'Message-ID: <sandbox-confirm-'.$r['id'].'@tumagointerior.es>','MIME-Version: 1.0','Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64'];
- $payload=implode("\r\n",$headers)."\r\n\r\n".chunk_split(base64_encode(tmiConfirmationHtml($r,$zone)),76,"\r\n");
+ $title=match($type){'24h'=>'Recordatorio: tu encuentro en 24 horas','1h'=>'Recordatorio: tu encuentro en una hora',default=>'Tu encuentro está confirmado'};
+ $subject='=?UTF-8?B?'.base64_encode('[PRUEBA SMTP] '.$title.' · Tu Mago Interior').'?=';
+ $headers=['Date: '.gmdate('D, d M Y H:i:s').' +0000','From: Tu Mago Interior <'.$sender.'>','To: <'.$recipient.'>','Reply-To: '.$sender,'Subject: '.$subject,'Message-ID: <sandbox-'.$type.'-'.$r['id'].'@tumagointerior.es>','MIME-Version: 1.0','Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64'];
+ $html=tmiConfirmationHtml($r,$zone);
+ if($type!=='confirm')$html=str_replace(['Tu encuentro está confirmado','Gracias por reservar este espacio de reflexión y autoconocimiento.'],[$title,'Te recordamos tu próximo encuentro de prueba.'],$html);
+ $payload=implode("\r\n",$headers)."\r\n\r\n".chunk_split(base64_encode($html),76,"\r\n");
  $offset=0;$ch=curl_init('smtps://smtp.hostinger.com:465');
  if(!$ch)return false;
  try{
@@ -66,6 +69,7 @@ function tmiConfirmationTestMail(array $r,bool $retry=false):void{
  // Mark before transport: an uncertain delivery is not automatically repeated.
  $fresh=tmiPreviewStore(function(array &$rows)use($id,$retry){
   foreach($rows as &$row)if($row['id']===$id&&$row['kind']==='paid'){
+   if(!empty($row['smtp_queue']))throw new DomainException('Esta reserva usa la cola automática de pruebas.');
    if($retry){
     if(!tmiConfirmationRetryAllowed($row))throw new DomainException('Reintento no disponible. Revisa el buzón.');
     $row['smtp_previous_attempt']=['status'=>$row['smtp_test'],'at'=>$row['smtp_test_at']];
@@ -79,4 +83,62 @@ function tmiConfirmationTestMail(array $r,bool $retry=false):void{
  try{$accepted=tmiConfirmationSmtpSend($cfg,$fresh,is_string($zone)?$zone:'Europe/Madrid');}catch(Throwable $e){$accepted=false;}
  if(!$accepted)throw new DomainException('SMTP no confirmó el envío. El intento queda registrado; revisa el buzón y la configuración sin repetir automáticamente.');
  tmiPreviewStore(function(array &$rows)use($id){foreach($rows as &$row)if($row['id']===$id&&$row['kind']==='paid'){$row['smtp_test']='accepted';return;}});
+}
+
+/* Automatic sandbox queue: immutable recipient in transport; no old reservations imported.
+   Claim persisted before SMTP. Ambiguous results require human review, never automatic resend. */
+function tmiMailQueueInit(array &$row,int $now):void{
+ if(isset($row['smtp_queue']))return;
+ $row['smtp_queue']=[];
+ foreach(['confirm'=>0,'24h'=>86400,'1h'=>3600] as $type=>$lead){
+  $due=$type==='confirm'?$now:$row['start']-$lead;
+  $row['smtp_queue'][$type]=['due'=>$due,'status'=>($type!=='confirm'&&$due<$now)?'skipped':'pending'];
+ }
+}
+function tmiMailQueueRun():array{
+ $cfg=tmiConfirmationSmtpConfig();
+ if(($cfg['automation_sandbox']??false)!==true)throw new DomainException('Automatización Sandbox no habilitada en configuración privada.');
+ $counts=['accepted'=>0,'uncertain'=>0,'skipped'=>0];
+ // Retry one missing Meet synchronization per invocation, no SMTP until Meet exists.
+ $sync=tmiPreviewStore(function(array &$rows){
+  $now=time();
+  foreach($rows as &$r)if($r['kind']==='paid'&&!empty($r['smtp_queue'])&&$r['start']>$now&&empty($r['meet'])&&($r['smtp_sync_at']??0)<=$now-300){
+   $r['smtp_sync_at']=$now;return $r['id'];
+  }
+  return null;
+ });
+ if($sync!==null)tmiConfirmationSyncPaid($sync);
+ for($i=0;$i<2;$i++){
+  $job=tmiPreviewStore(function(array &$rows)use(&$counts){
+   $now=time();
+   foreach($rows as &$r){
+    if($r['kind']!=='paid'||!is_array($r['smtp_queue']??null))continue;
+    foreach(['confirm','24h','1h'] as $type){
+     if(($r['smtp_queue'][$type]['status']??'')!=='pending')continue;
+     $due=$r['smtp_queue'][$type]['due'];
+     if($now>=$r['start']||($type==='24h'&&$now>=$r['start']-3600)){
+      $r['smtp_queue'][$type]['status']='skipped';$counts['skipped']++;continue;
+     }
+     if($due>$now||!is_string($r['meet']??null)||!tmiGoogleMeetValid($r['meet']))continue;
+     if($type!=='confirm'&&($r['smtp_queue']['confirm']['status']??'')!=='accepted')continue;
+     $r['smtp_queue'][$type]['status']='attempted';
+     $r['smtp_queue'][$type]['at']=$now;
+     return ['row'=>$r,'type'=>$type];
+    }
+   }
+   return null;
+  });
+  if($job===null)break;
+  $r=$job['row'];$type=$job['type'];$zone=$r['zone']??'Europe/Madrid';
+  try{$ok=tmiConfirmationSmtpSend($cfg,$r,is_string($zone)?$zone:'Europe/Madrid',$type);}catch(Throwable $e){$ok=false;}
+  $status=$ok?'accepted':'uncertain';
+  tmiPreviewStore(function(array &$rows)use($r,$type,$status){
+   foreach($rows as &$row)if($row['id']===$r['id']&&($row['smtp_queue'][$type]['status']??'')==='attempted'){
+    $row['smtp_queue'][$type]['status']=$status;$row['smtp_queue'][$type]['finished_at']=time();return;
+   }
+   throw new RuntimeException('Queue state');
+  });
+  $counts[$status]++;
+ }
+ return $counts;
 }
