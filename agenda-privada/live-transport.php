@@ -57,6 +57,25 @@ function tmiLiveTransportPost(array $r,string $operation):array{
     if(!is_string($token)||$token===''||preg_match('/[\r\n]/',$token))throw new RuntimeException('Live token invalid');
     return $request($spec['path'],['Authorization: Bearer '.$token,'Content-Type: application/json','PayPal-Request-Id: '.$spec['request_id'],'Prefer: return=representation'],$spec['body']);
 }
+function tmiLiveTransportGet(string $order):array{
+    $cfg=tmiLiveTransportConfig();tmiLiveTransportPermit($cfg);
+    if(!preg_match('/^[A-Z0-9]{8,40}$/D',$order))throw new DomainException('Orden incorrecta.');
+    $request=function(string $path,array $opts):array{
+        $ch=curl_init('https://api-m.paypal.com'.$path);
+        if(!$ch)throw new RuntimeException('Live transport');
+        try{
+            if(!curl_setopt_array($ch,$opts+[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>25,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]))throw new RuntimeException('Live transport options');
+            $raw=curl_exec($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
+            if($raw===false||$code<200||$code>=300)throw new RuntimeException('Live response uncertain');
+            $out=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+            if(!is_array($out))throw new RuntimeException('Live response invalid');
+            return $out;
+        }finally{curl_close($ch);}
+    };
+    $token=$request('/v1/oauth2/token',[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>'grant_type=client_credentials',CURLOPT_HTTPHEADER=>['Accept: application/json','Content-Type: application/x-www-form-urlencoded'],CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_USERPWD=>$cfg['paypal_client_id'].':'.$cfg['paypal_client_secret']])['access_token']??null;
+    if(!is_string($token)||$token===''||preg_match('/[\r\n]/',$token))throw new RuntimeException('Live token invalid');
+    return $request('/v2/checkout/orders/'.$order,[CURLOPT_HTTPGET=>true,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$token,'Accept: application/json']]);
+}
 function tmiLiveTransportSelfTest():int{
     $n=0;
     $reject=function(callable $fn)use(&$n){try{$fn();}catch(DomainException $e){$n++;return;}throw new LogicException('Negative case accepted');};
