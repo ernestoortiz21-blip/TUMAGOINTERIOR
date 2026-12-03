@@ -160,7 +160,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -413,7 +413,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.4</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.5</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -430,7 +430,17 @@ $selected=tmiPreviewQuery('start');$picked=null;foreach($available as $slot)if((
 $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'?['view'=>'admin']:[],$p)));
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
-<?php if($view==='book'&&$step==='paypal-live'):?>
+<?php if($view==='book'&&$step==='legal'):?>
+<section class="admin"><h2>Condiciones de contratación y privacidad · Borrador privado</h2><div class="notice"><strong>No publicar todavía.</strong><p>Pendiente de completar identidad legal del prestador, NIF, domicilio, fiscalidad de precios, conservación de datos y garantías de proveedores. No constituye una política definitiva.</p></div>
+<h3>Contratación</h3><p>Sesiones individuales online de acompañamiento espiritual y reflexión, sin garantía de resultados ni sustitución de asistencia médica, psicológica, jurídica o financiera. El servicio, duración, fecha, zona horaria y precio total se mostrarán antes del pago. La confirmación se emitirá por correo tras verificar el pago.</p>
+<h3>Cancelación y reprogramación</h3><p>Solicita cambios con al menos 48 horas de antelación a la hora de inicio. Fuera de plazo no se garantiza la reprogramación. En caso de inasistencia no se devolverá el importe salvo cuando corresponda legalmente. Si Tu Mago Interior cancela, podrás elegir otra fecha o solicitar la devolución íntegra.</p>
+<h3>Desistimiento</h3><p>Con carácter general, el consumidor puede desistir durante 14 días naturales desde la contratación. Puede comunicar su decisión inequívoca a tumagointerior@tumagointerior.es. Si solicita expresamente comenzar el servicio dentro de ese plazo y después desiste, podrá corresponder un importe proporcional al servicio efectivamente prestado en los supuestos legales. El derecho se pierde tras la ejecución íntegra cuando concurren los requisitos legales de solicitud expresa y conocimiento de dicha pérdida. Las condiciones de cancelación no restringen derechos irrenunciables.</p>
+<h3>Privacidad</h3><p>Finalidades previstas: gestionar la reserva, prestar la sesión, gestionar pagos y comunicaciones operativas. Base prevista: medidas precontractuales y ejecución del contrato; obligaciones legales cuando proceda. Los proveedores previstos son alojamiento y correo Hostinger, PayPal y Google Calendar/Meet. Pendiente de verificar sus funciones, transferencias internacionales y garantías.</p><p>El responsable legal y sus datos de contacto completos deben identificarse antes de publicar. Para ejercer derechos de acceso, rectificación, supresión, limitación, oposición y portabilidad, contacto previsto: tumagointerior@tumagointerior.es. También puede reclamarse ante la AEPD. No se recogerá el motivo íntimo de consulta durante el pago. La grabación y transcripción requieren un procedimiento separado; no se autorizan con la reserva.</p>
+<h3>Vista previa de aceptación</h3><p class="fine">Ejemplo no operativo; las casillas no guardan datos.</p>
+<label class="consent"><input type="checkbox" disabled> He leído las condiciones de contratación y cancelación y la información de privacidad.</label>
+<label class="consent"><input type="checkbox" disabled> Si la sesión comienza dentro del plazo legal de desistimiento, solicito expresamente su inicio y conozco que perderé el derecho cuando se haya ejecutado íntegramente conforme a la ley.</label>
+<p class="fine">La publicidad será opcional y separada. No se solicitará autorización de grabación ni publicidad mediante estas casillas.</p></section>
+<?php elseif($view==='book'&&$step==='paypal-live'):?>
 <section class="admin"><h2>PayPal real · Preparación</h2><div class="notice"><strong>Cobros reales desactivados</strong><p>Esta comprobación verifica únicamente la autenticación de la API Live. No crea órdenes, no captura dinero y no modifica las reservas Sandbox.</p></div>
 <p>Archivo privado: <?=tmiPreviewPrivateMode(DIR_PRIVATE.'/paypal-live.json',0600)?'Detectado con permisos 600':'Pendiente de configurar'?>.</p>
 <form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="paypal_live_check">Comprobar conexión PayPal Live</button></form>
