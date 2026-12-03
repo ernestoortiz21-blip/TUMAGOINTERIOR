@@ -21,6 +21,13 @@ function tmiLiveNotificationDraft(array $r,string $type):array{
     $title=match($type){'confirm'=>'Tu encuentro está confirmado','24h'=>'Recordatorio de tu encuentro en 24 horas','1h'=>'Recordatorio de tu encuentro en una hora'};
     $when=tmiPreviewLocal($r['start'],$zone,'d/m/Y H:i').' – '.tmiPreviewLocal($r['end'],$zone,'d/m/Y H:i').' ('.TMI_ZONES[$zone].')';
     $html='<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #c4a265;padding:24px;color:#49334e"><p style="letter-spacing:2px;color:#80602d">TU MAGO INTERIOR</p><h2>'.$h($title).'</h2><p>Hola, '.$h($name).'.</p><p>'.$h(SERVICES[$r['service']][0]).'<br>'.$h($when).'<br>Referencia: '.$h(strtoupper(substr($r['id'],0,12))).'</p><p>Importe abonado: '.$h(tmiLiveExpectedAmount($r)).' EUR</p><p><a style="background:#c4a265;color:#211827;padding:12px;display:inline-block" href="'.$h($r['meet']).'">Acceder a Google Meet</a></p><p>Para reprogramar, solicita el cambio con al menos 48 horas de antelación. Las solicitudes fuera de plazo no dan derecho a reprogramación. En caso de inasistencia no se devuelve el importe, salvo cuando corresponda legalmente. Si cancelamos nosotros, puedes elegir otra fecha o solicitar la devolución íntegra. Tus derechos legales permanecen intactos.</p><p>Contacto: <a href="mailto:tumagointerior@tumagointerior.es">tumagointerior@tumagointerior.es</a></p></div>';
+    if($type==='confirm'&&isset($r['contract_snapshot'])){
+        $snapshot=$r['contract_snapshot'];$hash=$r['contract_hash']??null;
+        if(!is_string($snapshot)||strlen($snapshot)>30000||!is_string($hash)||!hash_equals(hash('sha256',$snapshot),$hash)||!is_int($r['policy_accepted_at']??null)||!is_string($r['policy_version']??null))throw new DomainException('Registro contractual no verificable.');
+        $html.='<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;color:#49334e"><h3>Copia de las condiciones aceptadas</h3><p>Versión: '.$h($r['policy_version']).'<br>Aceptación: '.$h(tmiPreviewLocal($r['policy_accepted_at'],'Europe/Madrid','d/m/Y H:i')).' (Madrid)<br>Inicio anticipado solicitado: '.(!empty($r['early_service_requested'])?'Sí':'No').'</p><p style="white-space:pre-wrap">'.nl2br($h($snapshot)).'</p></div>';
+    }elseif($type==='confirm'&&defined('TMI_LIVE_LEGAL_VERSION')){
+        throw new DomainException('Falta la copia contractual de la reserva.');
+    }
     return ['recipient'=>$email,'subject'=>$title.' · Tu Mago Interior','html'=>$html];
 }
 function tmiLiveNotificationSelfTest():int{
@@ -36,5 +43,10 @@ function tmiLiveNotificationSelfTest():int{
     $bad=$r;$bad['meet']='https://example.com';$reject(fn()=>tmiLiveNotificationDraft($bad,'confirm'));
     $bad=$r;$bad['consultant']['email']="x@example.com\r\nBcc: other@example.com";$reject(fn()=>tmiLiveNotificationDraft($bad,'confirm'));
     $reject(fn()=>tmiLiveNotificationDraft($r,'other'));
+    $contract=$r;$contract['contract_snapshot']='Condiciones de prueba <texto>';$contract['contract_hash']=hash('sha256',$contract['contract_snapshot']);$contract['policy_version']='test';$contract['policy_accepted_at']=$now;$contract['early_service_requested']=true;
+    $d=tmiLiveNotificationDraft($contract,'confirm');
+    $check(str_contains($d['html'],'Condiciones de prueba &lt;texto&gt;')&&str_contains($d['html'],'Inicio anticipado solicitado: Sí'));
+    $check(!str_contains(tmiLiveNotificationDraft($contract,'24h')['html'],'Condiciones de prueba'));
+    $contract['contract_snapshot']='alterado';$reject(fn()=>tmiLiveNotificationDraft($contract,'confirm'));
     return $n;
 }
