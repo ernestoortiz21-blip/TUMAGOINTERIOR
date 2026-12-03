@@ -41,10 +41,11 @@ function tmiGoogleTokenRequest(array $p):array{
  if($status!==200||!is_string($r['access_token']??null))throw new DomainException('Google no autorizó la conexión. Comprueba las credenciales o renueva la autorización.');
  return $r;
 }
-function tmiGoogleAuthorize():void{
+const TMI_GOOGLE_BUSY_SCOPE='https://www.googleapis.com/auth/calendar.freebusy';
+function tmiGoogleAuthorize(bool $busy=false):void{
  $c=tmiGoogleConfig();$state=bin2hex(random_bytes(32));$v=bin2hex(random_bytes(32));
- $_SESSION['google_oauth']=['state'=>$state,'verifier'=>$v,'expires'=>time()+600];
- $_SESSION['google_auth_url']='https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query(['client_id'=>$c['client_id'],'redirect_uri'=>TMI_GOOGLE_REDIRECT,'response_type'=>'code','scope'=>TMI_GOOGLE_SCOPE,'access_type'=>'offline','prompt'=>'consent','state'=>$state,'code_challenge'=>rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='),'code_challenge_method'=>'S256']);
+ $_SESSION['google_oauth']=['state'=>$state,'verifier'=>$v,'expires'=>time()+600,'busy'=>$busy];
+ $_SESSION['google_auth_url']='https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query(['client_id'=>$c['client_id'],'redirect_uri'=>TMI_GOOGLE_REDIRECT,'response_type'=>'code','scope'=>$busy?TMI_GOOGLE_SCOPE.' '.TMI_GOOGLE_BUSY_SCOPE:TMI_GOOGLE_SCOPE,'access_type'=>'offline','prompt'=>'consent','state'=>$state,'code_challenge'=>rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='),'code_challenge_method'=>'S256']);
 }
 function tmiGoogleCallback():void{
  $p=$_SESSION['google_oauth']??[];unset($_SESSION['google_oauth'],$_SESSION['google_auth_url']);
@@ -53,8 +54,23 @@ function tmiGoogleCallback():void{
  $c=tmiGoogleConfig();
  $r=tmiGoogleTokenRequest(['client_id'=>$c['client_id'],'client_secret'=>$c['client_secret'],'code'=>$code,'code_verifier'=>$p['verifier'],'redirect_uri'=>TMI_GOOGLE_REDIRECT,'grant_type'=>'authorization_code']);
  if(!is_string($r['refresh_token']??null)||$r['refresh_token']===''||!in_array(TMI_GOOGLE_SCOPE,explode(' ',(string)($r['scope']??'')),true))throw new DomainException('Google no concedió acceso persistente al calendario de pruebas.');
- tmiGoogleState(function(array &$d)use($r,$c){if(!empty($d['calendar']))throw new DomainException('Ya hay un calendario vinculado. No se reemplaza automáticamente.');$d=['refresh'=>$r['refresh_token'],'client_hash'=>hash('sha256',$c['client_id'])];});
- $_SESSION['flash']='Google autorizado. Ahora crea el calendario secundario.';
+ if(!empty($p['busy'])){
+  if(!in_array(TMI_GOOGLE_BUSY_SCOPE,explode(' ',(string)($r['scope']??'')),true))throw new DomainException('Google no concedió el permiso de disponibilidad.');
+  $old=tmiGoogleState(fn(array &$d)=>$d);
+  if(!empty($old['calendar'])){
+   [$status,$cal]=tmiGoogleApi('/calendars/'.rawurlencode($old['calendar']),'GET',$r['access_token']);
+   if($status!==200||($cal['id']??null)!==$old['calendar'])throw new DomainException('Usa la misma cuenta Google que creó el calendario de pruebas.');
+  }
+  tmiGoogleBusyQuery($r['access_token'],time(),time()+3600);
+  tmiGoogleState(function(array &$d)use($r,$c,$old){
+   if($d!==$old)throw new DomainException('La configuración cambió. Repite la autorización.');
+   $d['refresh']=$r['refresh_token'];$d['client_hash']=hash('sha256',$c['client_id']);$d['busy_enabled']=true;
+  });
+  $_SESSION['flash']='Disponibilidad del calendario principal autorizada.';
+ }else{
+  tmiGoogleState(function(array &$d)use($r,$c){if(!empty($d['calendar'])||!empty($d['busy_enabled']))throw new DomainException('Ya hay una conexión vinculada. Usa la autorización de disponibilidad.');$d=['refresh'=>$r['refresh_token'],'client_hash'=>hash('sha256',$c['client_id'])];});
+  $_SESSION['flash']='Google autorizado. Ahora crea el calendario secundario.';
+ }
 }
 function tmiGoogleAccess(array $d):string{
  $c=tmiGoogleConfig();if(!is_string($d['refresh']??null)||($d['client_hash']??null)!==hash('sha256',$c['client_id']))throw new DomainException('Autoriza primero Google Calendar.');
@@ -90,4 +106,39 @@ function tmiGoogleSync(array $r):void{
  $meet=$ev['hangoutLink']??'';$meet=is_string($meet)&&tmiGoogleMeetValid($meet)?$meet:'';
  $conference=$ev['conferenceData']['createRequest']['status']['statusCode']??'pending';
  tmiPreviewStore(function(array &$rows)use($r,$eid,$meet,$conference){foreach($rows as &$row)if($row['id']===$r['id']&&$row['kind']==='paid'){$row['google_event']=$eid;$row['google_status']=$meet!==''?'Meet disponible':($conference==='failure'?'Meet no generado':'Evento creado · Meet pendiente');if($meet!=='')$row['meet']=$meet;return;}throw new RuntimeException('Reserva no encontrada');});
+}
+
+function tmiGoogleBusyQuery(string $token,int $from,int $to):array{
+ [$status,$response]=tmiGoogleApi('/freeBusy','POST',$token,[
+  'timeMin'=>gmdate('Y-m-d\\TH:i:s\\Z',$from),'timeMax'=>gmdate('Y-m-d\\TH:i:s\\Z',$to),
+  'timeZone'=>'Europe/Madrid','items'=>[['id'=>'primary']]
+ ]);
+ $calendars=$response['calendars']??null;
+ if($status!==200||!is_array($calendars)||count($calendars)!==1)throw new DomainException('Google no confirmó la disponibilidad.');
+ $calendar=reset($calendars);
+ if(!is_array($calendar)||!empty($calendar['errors'])||!is_array($calendar['busy']??null))throw new DomainException('Google no confirmó la disponibilidad del calendario principal.');
+ $out=[];
+ foreach($calendar['busy'] as $period){
+  if(!is_array($period)||!is_string($period['start']??null)||!is_string($period['end']??null))throw new DomainException('Respuesta de disponibilidad no válida.');
+  $a=strtotime($period['start']);$b=strtotime($period['end']);
+  if($a===false||$b===false||$b<=$a)throw new DomainException('Intervalo de disponibilidad no válido.');
+  $out[]=['start'=>$a,'end'=>$b];
+ }
+ return $out;
+}
+function tmiGoogleBusyEnabled():bool{
+ return tmiGoogleState(fn(array &$d)=>!empty($d['busy_enabled']));
+}
+function tmiGoogleBusy(int $from,int $to):array{
+ $d=tmiGoogleState(fn(array &$d)=>$d);
+ if(empty($d['busy_enabled']))return [];
+ try{return tmiGoogleBusyQuery(tmiGoogleAccess($d),$from,$to);}
+ catch(Throwable $e){throw new DomainException('Disponibilidad de Google no verificable. Reautoriza o inténtalo de nuevo.');}
+}
+function tmiGoogleBusyOverlap(array $busy,int $a,int $b):bool{
+ foreach($busy as $r)if($r['start']<$b&&$r['end']>$a)return true;
+ return false;
+}
+function tmiGoogleRequireFree(int $a,int $b):void{
+ if(tmiGoogleBusyOverlap(tmiGoogleBusy($a,$b),$a,$b))throw new DomainException('Ese horario está ocupado en Google Calendar. Elige otro.');
 }
