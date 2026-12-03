@@ -97,6 +97,19 @@ if(PHP_SAPI==='cli'){
     try{
         tmiPreviewKey();
         $stage='configuración SMTP y extensión cURL';
+        $file=DIR_PRIVATE.'/smtp-agenda.json';
+        $stage='archivo SMTP privado y permisos 600';
+        if(!tmiPreviewPrivateMode($file,0600))throw new RuntimeException('SMTP file');
+        $stage='lectura y formato JSON SMTP';
+        $raw=@file_get_contents($file);
+        if($raw===false)throw new RuntimeException('SMTP read');
+        json_decode($raw,true,8,JSON_THROW_ON_ERROR);
+        unset($raw);
+        $stage='función curl_init';
+        if(!function_exists('curl_init'))throw new RuntimeException('cURL function');
+        $stage='protocolo SMTPS en PHP CLI';
+        if(!in_array('smtps',curl_version()['protocols']??[],true))throw new RuntimeException('SMTPS protocol');
+        $stage='validación de campos SMTP';
         $smtp=tmiConfirmationSmtpConfig();
         $stage='activación automation_sandbox';
         if(($smtp['automation_sandbox']??false)!==true)throw new RuntimeException('Automation disabled');
@@ -104,7 +117,9 @@ if(PHP_SAPI==='cli'){
         $stage='permisos del bloqueo de la cola';
         $path=DIR_PRIVATE.'/smtp-worker.lock';
         if(is_link($path))throw new RuntimeException('Worker lock');
-        $worker=@fopen($path,'c+b');
+        $previousUmask=umask(0077);
+        try{$worker=@fopen($path,'c+b');}finally{umask($previousUmask);}
+        clearstatcache(true,$path);
         if(!$worker||!tmiPreviewPrivateMode($path,0600))throw new RuntimeException('Worker lock');
         if(!flock($worker,LOCK_EX|LOCK_NB)){echo "Cola ocupada.\n";exit(0);}
         $stage='almacenamiento de reservas y procesamiento de cola';
@@ -290,7 +305,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 8.3.1</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 8.3.2</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
