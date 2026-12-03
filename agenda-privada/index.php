@@ -157,6 +157,15 @@ function tmiPreviewStore(callable $fn):mixed{
         return $result;
     }finally{flock($fp,LOCK_UN);fclose($fp);}
 }
+// Explicit, private pilot release. Never enables public access.
+try{
+    $pilotConfig=tmiLiveTransportConfig();$pilotLegal=tmiLiveLegalConfig();
+    if(($pilotConfig['private_pilot']??false)===true&&$pilotLegal['approved']===true&&$pilotLegal['terms_version']==='1.0'&&$pilotLegal['tax_status']==='included'){
+        define('TMI_LIVE_RELEASE_APPROVED',true);
+        define('TMI_LIVE_LEGAL_VERSION','1.0');
+    }
+    unset($pilotConfig,$pilotLegal);
+}catch(Throwable $e){}
 // CLI only: no web route can trigger automatic mail. Same private storage and sandbox guard.
 if(PHP_SAPI==='cli'){
     if(($argv[1]??'')==='--smtp-live-queue'){
@@ -256,7 +265,9 @@ try{
             if($legal['approved']!==true||$legal['terms_version']!==TMI_LIVE_LEGAL_VERSION||!in_array($legal['tax_status'],['included','exempt'],true))throw new DomainException('Configuración legal pendiente.');
             $draft=[];foreach(['name','birth','email','phone','country','zone','start','terms','early_service'] as $k)$draft[$k]=substr(tmiPreviewInput($k),0,254);
             $svc=tmiPreviewInput('service');$d=tmiPreviewInput('date');if(!isset(SERVICES[$svc])||!tmiPreviewValidDate($d))throw new DomainException('Servicio o fecha no válidos.');
-            $service=$svc;$date=$d;$_SESSION['live_form_draft']=['data'=>$draft,'service'=>$service,'date'=>$date,'expires'=>time()+1800];
+            $service=$svc;$date=$d;
+            if($svc!=='tarot'||tmiPreviewInput('pilot_ack')!=='1')throw new DomainException('Confirma expresamente el pago real de 30 EUR del piloto.');
+            $_SESSION['live_form_draft']=['data'=>$draft,'service'=>$service,'date'=>$date,'expires'=>time()+1800];
             $r=tmiLiveCheckoutBegin($_POST,$id);
             $_SESSION['live_return_binding']=['id'=>$r['id'],'order'=>$r['order'],'expires'=>time()+86400];
             unset($_SESSION['live_form_draft']);
@@ -572,7 +583,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.11</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.12</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -655,7 +666,7 @@ $lf=$_SESSION['live_form_draft']??[];
 if(($lf['expires']??0)<time()){unset($_SESSION['live_form_draft']);$lf=[];}
 $ld=($lf['service']??null)===$service?($lf['data']??[]):[];
 $pilot=false;
-try{$pc=tmiLiveTransportConfig();tmiLiveTransportPermit($pc);$pl=tmiLiveLegalConfig();$pilot=defined('TMI_LIVE_LEGAL_VERSION')&&$pl['approved']===true&&$pl['terms_version']===TMI_LIVE_LEGAL_VERSION&&in_array($pl['tax_status'],['included','exempt'],true);unset($pc,$pl);}catch(Throwable $e){}
+try{$pc=tmiLiveTransportConfig();tmiLiveTransportPermit($pc);$pl=tmiLiveLegalConfig();$pilot=$service==='tarot'&&defined('TMI_LIVE_LEGAL_VERSION')&&$pl['approved']===true&&$pl['terms_version']===TMI_LIVE_LEGAL_VERSION&&in_array($pl['tax_status'],['included','exempt'],true);unset($pc,$pl);}catch(Throwable $e){}
 $_SESSION['live_checkout_id']??=bin2hex(random_bytes(12));
 $lfSlots=[];$lfAvailability=true;
 try{$lfRows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);$lfBusy=tmiLiveRequireGoogleBusy(strtotime($date.' 00:00:00'),strtotime($date.' +1 day'));foreach(tmiPreviewSlots($date,SERVICES[$service][1]) as $sl)if(tmiLiveSlotFree($lfRows,$lfBusy,$sl['start'],$sl['end'],time()))$lfSlots[]=$sl;}catch(Throwable $e){$lfAvailability=false;}
@@ -679,7 +690,7 @@ $sent=!empty($_SESSION['live_form_success']);unset($_SESSION['live_form_success'
 <p><a href="?step=legal" target="_blank" rel="noopener">Consultar condiciones y privacidad (borrador)</a>. Reprogramación con al menos 48 horas; sin devolución por inasistencia salvo derechos legales.</p>
 <label class="consent"><input type="checkbox" name="terms" value="1" <?=($ld['terms']??'')==='1'?'checked':''?> required> He leído las condiciones de contratación y la información de privacidad de esta prueba.</label>
 <label class="consent"><input type="checkbox" name="early_service" value="1" <?=($ld['early_service']??'')==='1'?'checked':''?>> Si mi sesión comienza dentro del plazo legal de desistimiento, solicito expresamente su inicio y conozco que perderé el derecho cuando se ejecute íntegramente conforme a la ley.</label>
-<?php if($pilot):?><button class="primary" name="action" value="live_checkout_start" <?=!$lfAvailability?'disabled':''?>>Reservar y pagar <?=number_format(TMI_SERVICE_PRICES_CENTS[$service]/100,2,',','.')?> €</button><?php else:?><button class="primary" name="action" value="live_form_preview" <?=!$lfAvailability?'disabled':''?>>Validar reserva de prueba · sin pago</button><?php endif;?></form><script src="/agenda-privada/live-form-ui.js" defer></script>
+<?php if($pilot):?><label class="consent"><input type="checkbox" name="pilot_ack" value="1" required> Confirmo que esta prueba privada realizará un pago real de 30 EUR.</label><button class="primary" name="action" value="live_checkout_start" <?=!$lfAvailability?'disabled':''?>>Reservar y pagar <?=number_format(TMI_SERVICE_PRICES_CENTS[$service]/100,2,',','.')?> €</button><?php else:?><button class="primary" name="action" value="live_form_preview" <?=!$lfAvailability?'disabled':''?>>Validar reserva de prueba · sin pago</button><?php endif;?></form><script src="/agenda-privada/live-form-ui.js" defer></script>
 <?php endif;endif;?></section>
 <?php elseif($view==='book'&&$step==='live-admin'):?>
 <section class="admin"><h2>Reservas de producción</h2><p class="fine">Registro Live independiente de Sandbox. Consulta privada de solo lectura; no modifica citas, pagos ni correos.</p>
