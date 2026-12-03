@@ -84,10 +84,11 @@ function tmiPayVerify(string $id):never{
  try{$o=tmiPayGet($r['order']);$u=tmiPayUnit($o,$r);}catch(Throwable $e){throw new DomainException('No se pudo consultar la orden. Reintenta la verificación.');}
  if(!in_array($o['status']??'',['APPROVED','COMPLETED'],true))throw new DomainException('La orden todavía no está aprobada.');
  if(($o['status']??'')==='APPROVED'&&!tmiPayAmount($u['amount']??[]))throw new DomainException('Importe incorrecto.');
- $r=tmiPreviewStore(function(array &$rows)use($id){
+ $r=tmiPreviewStore(function(array &$rows)use($id,$o){
   foreach($rows as &$row)if($row['id']===$id){
    if($row['kind']==='paid')return $row;
    if($row['kind']!=='hold'||tmiPayExpired($row))throw new DomainException('La retención ha caducado.');
+   if(empty($row['capture_started'])&&($o['status']??'')==='APPROVED')tmiGoogleRequireFree($row['start'],$row['end']);
    $row['capture_started']=true;return $row;
   }throw new DomainException('No hay retención disponible.');
  });
