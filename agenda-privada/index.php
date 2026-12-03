@@ -25,6 +25,7 @@ require_once __DIR__.'/confirmation.php';
 require_once __DIR__.'/live-notifications.php';
 require_once __DIR__.'/live-flow-test.php';
 require_once __DIR__.'/live-operations.php';
+require_once __DIR__.'/live-calendar.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -202,6 +203,18 @@ try{
             $_SESSION['flash']='Ficha ficticia validada. Selecciona fecha y hora para vincularla a una reserva Sandbox.';
             tmiPreviewRedirect(date('Y-m-d',strtotime('+1 day')),$svc);
         }
+        if($action==='live_calendar_test'){
+            $step='paypal-live';
+            $n=tmiLiveCalendarSelfTest();
+            $_SESSION['flash']='Calendario Live: '.$n.' casos superados. Sin eventos reales creados.';
+            tmiPreviewRedirect('','','book','paypal-live');
+        }
+        if($action==='live_calendar_diagnose'){
+            $step='paypal-live';
+            tmiLiveCalendarDiagnose();
+            $_SESSION['flash']='Google Calendar Live: acceso a eventos del calendario principal confirmado. Sin eventos creados.';
+            tmiPreviewRedirect('','','book','paypal-live');
+        }
         if($action==='live_operations_test'){
             $step='paypal-live';
             $n=tmiLiveOperationsSelfTest();
@@ -296,9 +309,9 @@ try{
             $_SESSION['flash']='Correo de prueba aceptado por el servidor SMTP. Comprueba tu bandeja de entrada y spam.';
             tmiPreviewRedirect('','','book','email');
         }
-        if(in_array($action,['google_connect','google_busy_connect','google_calendar','google_sync'],true)){
+        if(in_array($action,['google_connect','google_busy_connect','google_live_connect','google_calendar','google_sync'],true)){
             $step='google';
-            if(in_array($action,['google_connect','google_busy_connect'],true)){tmiGoogleAuthorize($action==='google_busy_connect');tmiPreviewRedirect('','','book','google');}
+            if(in_array($action,['google_connect','google_busy_connect','google_live_connect'],true)){tmiGoogleAuthorize($action!=='google_connect',$action==='google_live_connect');tmiPreviewRedirect('','','book','google');}
             if($action==='google_calendar'){tmiGoogleCreateCalendar();$_SESSION['flash']='Calendario secundario de pruebas creado.';tmiPreviewRedirect('','','book','google');}
             $gid=tmiPreviewInput('id');
             if(!preg_match('/^[a-f0-9]{24}$/D',$gid))throw new DomainException('Reserva no válida.');
@@ -427,7 +440,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.8</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=live-admin">Reservas reales</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.8.1</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=live-admin">Reservas reales</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -482,7 +495,7 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <section class="admin"><h2>PayPal real · Preparación</h2><div class="notice"><strong>Cobros reales desactivados</strong><p>Esta comprobación verifica únicamente la autenticación de la API Live. No crea órdenes, no captura dinero y no modifica las reservas Sandbox.</p></div>
 <p>Archivo privado: <?=tmiPreviewPrivateMode(DIR_PRIVATE.'/paypal-live.json',0600)?'Detectado con permisos 600':'Pendiente de configurar'?>.</p>
 <form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="paypal_live_check">Comprobar conexión PayPal Live</button></form>
-<form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_selftest">Validar reglas de pagos reales</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_ledger_test">Validar registro y conciliación</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_transport_test">Validar transporte de pagos reales</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_availability_test">Validar disponibilidad y retenciones</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_notifications_test">Validar confirmaciones y recordatorios</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_flow_test">Validar flujo integral simulado</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_operations_test">Validar operaciones y recuperación</button></form><h3>Tarifas definitivas</h3><?php foreach(SERVICES as $k=>$v):?><p><?=tmiPreviewH($v[0])?> · <?=$v[1]?> min · <?=number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.')?> €</p><?php endforeach;?>
+<form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_selftest">Validar reglas de pagos reales</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_ledger_test">Validar registro y conciliación</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_transport_test">Validar transporte de pagos reales</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_availability_test">Validar disponibilidad y retenciones</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_notifications_test">Validar confirmaciones y recordatorios</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_flow_test">Validar flujo integral simulado</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_operations_test">Validar operaciones y recuperación</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_calendar_test">Validar calendario y Meet Live</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_calendar_diagnose">Comprobar acceso al calendario principal</button></form><h3>Tarifas definitivas</h3><?php foreach(SERVICES as $k=>$v):?><p><?=tmiPreviewH($v[0])?> · <?=$v[1]?> min · <?=number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.')?> €</p><?php endforeach;?>
 <p class="fine">La publicación exige completar el flujo de producción, la protección de datos, la conciliación de pagos y las pruebas de confirmaciones y recordatorios. Calendly continúa activo.</p></section>
 <?php elseif($view==='book'&&$step==='consultantes'):?>
 <section class="admin"><h2>Ficha del consultante · Vista previa 9.1</h2><div class="notice"><strong>Entorno privado de pruebas</strong><p>Utiliza exclusivamente datos ficticios. Esta pantalla prepara una ficha ficticia en la sesión. Al elegir horario se vincula a la reserva Sandbox y se guarda en el almacenamiento privado de pruebas. No introduzcas datos reales. La política de privacidad definitiva debe aprobarse antes de publicar.</p></div>
@@ -513,7 +526,7 @@ $gs=tmiGoogleStatus();$authurl=$_SESSION['google_auth_url']??'';
 <div class="notice"><strong>Diagnóstico de correo SMTP</strong><p>Comprueba los puertos 465 y 587 sin enviar correos ni mostrar credenciales.</p><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="smtp_diagnose">Comprobar conexión SMTP</button></form></div>
 <?php if($gs['configured']&&$gs['authorized']):?>
 <div class="notice"><strong>Disponibilidad del calendario principal</strong><p>Consulta solo intervalos ocupados, sin modificar citas. <?php try{echo tmiGoogleBusyEnabled()?'Autorización registrada.':'Todavía en modo simulado.';}catch(Throwable $e){echo 'Estado no verificable.';}?></p>
-<form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="google_busy_connect">Autorizar o renovar disponibilidad</button></form>
+<form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="google_busy_connect">Autorizar o renovar disponibilidad</button></form><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="google_live_connect">Autorizar eventos de producción</button></form>
 <?php if(is_string($authurl)&&str_starts_with($authurl,'https://accounts.google.com/o/oauth2/v2/auth?')):?><p><a class="primary nextlink" href="<?=tmiPreviewH($authurl)?>" rel="noreferrer">Continuar autorización en Google</a></p><?php endif;?></div>
 <?php endif;?>
 <?php if($gs['configured']&&!$gs['authorized']):?><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="google_connect">Preparar autorización de Google</button></form>
