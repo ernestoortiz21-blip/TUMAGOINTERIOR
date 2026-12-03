@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+// Production notification preparation only; no SMTP calls or calendar writes.
+if(!defined('DIR_PRIVATE')||!function_exists('tmiLiveExpectedAmount')){http_response_code(404);exit;}
+function tmiLiveNotificationPlan(array $r,int $now):array{
+    tmiLiveExpectedAmount($r);
+    if(($r['status']??null)!=='paid'||!is_string($r['capture']??null)||!is_int($r['start']??null)||$r['start']<=$now)throw new DomainException('Reserva pagada futura requerida.');
+    $jobs=[];
+    foreach(['confirm'=>0,'24h'=>86400,'1h'=>3600] as $type=>$lead){
+        $due=$type==='confirm'?$now:$r['start']-$lead;
+        $jobs[$type]=['due'=>$due,'status'=>$due<$now?'skipped':'pending'];
+    }
+    return $jobs;
+}
+function tmiLiveNotificationDraft(array $r,string $type):array{
+    tmiLiveExpectedAmount($r);
+    if(($r['status']??null)!=='paid'||!is_string($r['capture']??null)||!in_array($type,['confirm','24h','1h'],true)||!is_string($r['meet']??null)||!tmiGoogleMeetValid($r['meet']))throw new DomainException('Pago y enlace Meet verificados requeridos.');
+    $c=$r['consultant']??[];$email=$c['email']??null;$name=$c['name']??null;$zone=$c['zone']??null;
+    if(!is_string($email)||!filter_var($email,FILTER_VALIDATE_EMAIL)||preg_match('/[\r\n]/',$email)||!is_string($name)||trim($name)===''||!is_string($zone)||!isset(TMI_ZONES[$zone]))throw new DomainException('Ficha de contacto incompleta.');
+    $h=fn(string $s)=>htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+    $title=match($type){'confirm'=>'Tu encuentro está confirmado','24h'=>'Recordatorio de tu encuentro en 24 horas','1h'=>'Recordatorio de tu encuentro en una hora'};
+    $when=tmiPreviewLocal($r['start'],$zone,'d/m/Y H:i').' – '.tmiPreviewLocal($r['end'],$zone,'d/m/Y H:i').' ('.TMI_ZONES[$zone].')';
+    $html='<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #c4a265;padding:24px;color:#49334e"><p style="letter-spacing:2px;color:#80602d">TU MAGO INTERIOR</p><h2>'.$h($title).'</h2><p>Hola, '.$h($name).'.</p><p>'.$h(SERVICES[$r['service']][0]).'<br>'.$h($when).'<br>Referencia: '.$h(strtoupper(substr($r['id'],0,12))).'</p><p>Importe abonado: '.$h(tmiLiveExpectedAmount($r)).' EUR</p><p><a style="background:#c4a265;color:#211827;padding:12px;display:inline-block" href="'.$h($r['meet']).'">Acceder a Google Meet</a></p><p>Para reprogramar, solicita el cambio con al menos 48 horas de antelación. Las solicitudes fuera de plazo no dan derecho a reprogramación. En caso de inasistencia no se devuelve el importe, salvo cuando corresponda legalmente. Si cancelamos nosotros, puedes elegir otra fecha o solicitar la devolución íntegra. Tus derechos legales permanecen intactos.</p><p>Contacto: <a href="mailto:tumagointerior@tumagointerior.es">tumagointerior@tumagointerior.es</a></p></div>';
+    return ['recipient'=>$email,'subject'=>$title.' · Tu Mago Interior','html'=>$html];
+}
+function tmiLiveNotificationSelfTest():int{
+    $now=2000000000;
+    $r=['id'=>str_repeat('a',24),'environment'=>'live','service'=>'tarot','price_cents'=>3000,'status'=>'paid','capture'=>'CAPTURE1234','start'=>$now+172800,'end'=>$now+178200,'meet'=>'https://meet.google.com/abc-defg-hij','consultant'=>['name'=>'Prueba <nombre>','email'=>'consultante@example.invalid','zone'=>'Europe/Madrid']];
+    $n=0;$check=function(bool $v)use(&$n){if(!$v)throw new LogicException('Notification test failed');$n++;};
+    $reject=function(callable $fn)use(&$n){try{$fn();}catch(DomainException $e){$n++;return;}throw new LogicException('Invalid notification accepted');};
+    $p=tmiLiveNotificationPlan($r,$now);
+    $check($p['confirm']['due']===$now);$check($p['24h']['due']===$r['start']-86400);$check($p['1h']['due']===$r['start']-3600);
+    $check(tmiLiveNotificationPlan($r,$r['start']-1800)['24h']['status']==='skipped');
+    foreach(['confirm','24h','1h'] as $type){$d=tmiLiveNotificationDraft($r,$type);$check($d['recipient']==='consultante@example.invalid'&&str_contains($d['html'],'48 horas')&&str_contains($d['html'],'&lt;nombre&gt;')&&str_contains($d['html'],$r['meet']));}
+    $bad=$r;$bad['status']='capture_pending';$reject(fn()=>tmiLiveNotificationPlan($bad,$now));$reject(fn()=>tmiLiveNotificationDraft($bad,'confirm'));
+    $bad=$r;$bad['meet']='https://example.com';$reject(fn()=>tmiLiveNotificationDraft($bad,'confirm'));
+    $bad=$r;$bad['consultant']['email']="x@example.com\r\nBcc: other@example.com";$reject(fn()=>tmiLiveNotificationDraft($bad,'confirm'));
+    $reject(fn()=>tmiLiveNotificationDraft($r,'other'));
+    return $n;
+}
