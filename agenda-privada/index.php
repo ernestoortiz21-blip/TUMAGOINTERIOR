@@ -47,6 +47,20 @@ function tmiPreviewLocal(int $stamp,string $zone,string $format='H:i'):string{
 function tmiPreviewPrivateMode(string $file,int $mode):bool{
     $p=@fileperms($file);return $p!==false && ($p&0777)===$mode && !is_link($file);
 }
+// Private legal configuration. Reading it never authorizes payment.
+function tmiLiveLegalConfig():array{
+    $file=DIR_PRIVATE.'/legal-agenda.json';
+    if(!is_file($file)||!tmiPreviewPrivateMode($file,0600))throw new DomainException('Archivo legal privado no disponible o permisos incorrectos.');
+    $raw=file_get_contents($file);
+    if($raw===false||strlen($raw)>16384)throw new DomainException('Archivo legal no válido.');
+    $v=json_decode($raw,true,8,JSON_THROW_ON_ERROR);
+    if(!is_array($v))throw new DomainException('Configuración legal no válida.');
+    foreach(['brand','holder','nif','address','postal_code','city','province','country','email','tax_status','terms_version'] as $k){
+        if(!is_string($v[$k]??null)||trim($v[$k])===''||strlen($v[$k])>300||preg_match('/[\\x00-\\x1f]/',$v[$k]))throw new DomainException('Campo legal incompleto: '.$k);
+    }
+    if(!filter_var($v['email'],FILTER_VALIDATE_EMAIL)||!preg_match('/^[0-9]{5}$/D',$v['postal_code'])||!in_array($v['tax_status'],['pending','unknown','included','exempt'],true)||!is_bool($v['approved']??null))throw new DomainException('Formato legal incorrecto.');
+    return $v;
+}
 // Production credential check only. No order creation, capture or live booking route.
 function tmiLivePaypalCheck():string{
     $file=DIR_PRIVATE.'/paypal-live.json';
@@ -512,7 +526,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.4</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.5</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -537,7 +551,8 @@ try{$lc=tmiLiveTransportConfig();$checks['Configuración PayPal Live']=true;$che
 try{$gd=tmiGoogleState(fn(array &$v)=>$v);$checks['Permisos Google registrados']=!empty($gd['live_events_enabled'])&&!empty($gd['busy_enabled']);unset($gd);}catch(Throwable $e){$checks['Permisos Google registrados']=false;}
 try{$sc=tmiConfirmationSmtpConfig();$checks['SMTP Live configurado']=($sc['automation_live']??false)===true;unset($sc);}catch(Throwable $e){$checks['SMTP Live configurado']=false;}
 try{tmiLiveLedgerStore(fn(array &$rows)=>count($rows));$checks['Registro privado accesible']=true;}catch(Throwable $e){$checks['Registro privado accesible']=false;}
-$checks['Condiciones legales aprobadas']=defined('TMI_LIVE_LEGAL_VERSION');
+try{$legal=tmiLiveLegalConfig();$checks['Archivo legal completo y privado']=true;$checks['Fiscalidad determinada']=in_array($legal['tax_status'],['included','exempt'],true);$checks['Aprobación documental registrada']=$legal['approved']===true;unset($legal);}catch(Throwable $e){$checks['Archivo legal completo y privado']=false;}
+$checks['Condiciones legales aprobadas para producción']=defined('TMI_LIVE_LEGAL_VERSION');
 foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?>
 <p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
 <?php elseif($view==='book'&&$step==='live-return'):?>
@@ -614,6 +629,7 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <p class="fine">La reprogramación, cancelación de citas pagadas y devolución requieren operaciones coordinadas con calendario, notificaciones y PayPal. No están habilitadas en este panel.</p></section>
 <?php elseif($view==='book'&&$step==='legal'):?>
 <section class="admin"><h2>Condiciones de contratación y privacidad · Borrador privado</h2><div class="notice"><strong>No publicar todavía.</strong><p>Pendiente de completar identidad legal del prestador, NIF, domicilio, fiscalidad de precios, conservación de datos y garantías de proveedores. No constituye una política definitiva.</p></div>
+<?php try{$legal=tmiLiveLegalConfig();?><h3>Identificación del prestador · Vista privada</h3><dl><?php foreach(['brand'=>'Marca','holder'=>'Titular','nif'=>'Identificación fiscal','address'=>'Domicilio','postal_code'=>'Código postal','city'=>'Localidad','province'=>'Provincia','country'=>'País','email'=>'Contacto','tax_status'=>'Estado fiscal','terms_version'=>'Versión'] as $k=>$label):?><dt><?=tmiPreviewH($label)?></dt><dd><?=tmiPreviewH($legal[$k])?></dd><?php endforeach;?></dl><p>Configuración leída correctamente. Esta lectura no constituye aprobación legal.</p><?php unset($legal);}catch(Throwable $e){?><p class="notice">No se pudo validar el archivo legal privado. Comprueba los campos y permisos 600.</p><?php } ?>
 <h3>Contratación</h3><p>Sesiones individuales online de acompañamiento espiritual y reflexión, sin garantía de resultados ni sustitución de asistencia médica, psicológica, jurídica o financiera. El servicio, duración, fecha, zona horaria y precio total se mostrarán antes del pago. La confirmación se emitirá por correo tras verificar el pago.</p>
 <h3>Cancelación y reprogramación</h3><p>Solicita cambios con al menos 48 horas de antelación a la hora de inicio. Fuera de plazo no se garantiza la reprogramación. En caso de inasistencia no se devolverá el importe salvo cuando corresponda legalmente. Si Tu Mago Interior cancela, podrás elegir otra fecha o solicitar la devolución íntegra.</p>
 <h3>Desistimiento</h3><p>Con carácter general, el consumidor puede desistir durante 14 días naturales desde la contratación. Puede comunicar su decisión inequívoca a tumagointerior@tumagointerior.es. Si solicita expresamente comenzar el servicio dentro de ese plazo y después desiste, podrá corresponder un importe proporcional al servicio efectivamente prestado en los supuestos legales. El derecho se pierde tras la ejecución íntegra cuando concurren los requisitos legales de solicitud expresa y conocimiento de dicha pérdida. Las condiciones de cancelación no restringen derechos irrenunciables.</p>
