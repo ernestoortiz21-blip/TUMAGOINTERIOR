@@ -42,10 +42,12 @@ function tmiGoogleTokenRequest(array $p):array{
  return $r;
 }
 const TMI_GOOGLE_BUSY_SCOPE='https://www.googleapis.com/auth/calendar.freebusy';
-function tmiGoogleAuthorize(bool $busy=false):void{
+const TMI_GOOGLE_LIVE_SCOPE='https://www.googleapis.com/auth/calendar.events.owned';
+function tmiGoogleAuthorize(bool $busy=false,bool $live=false):void{
+ if($live)$busy=true;
  $c=tmiGoogleConfig();$state=bin2hex(random_bytes(32));$v=bin2hex(random_bytes(32));
- $_SESSION['google_oauth']=['state'=>$state,'verifier'=>$v,'expires'=>time()+600,'busy'=>$busy];
- $_SESSION['google_auth_url']='https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query(['client_id'=>$c['client_id'],'redirect_uri'=>TMI_GOOGLE_REDIRECT,'response_type'=>'code','scope'=>$busy?TMI_GOOGLE_SCOPE.' '.TMI_GOOGLE_BUSY_SCOPE:TMI_GOOGLE_SCOPE,'access_type'=>'offline','prompt'=>'consent','state'=>$state,'code_challenge'=>rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='),'code_challenge_method'=>'S256']);
+ $_SESSION['google_oauth']=['state'=>$state,'verifier'=>$v,'expires'=>time()+600,'busy'=>$busy,'live'=>$live];
+ $_SESSION['google_auth_url']='https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query(['client_id'=>$c['client_id'],'redirect_uri'=>TMI_GOOGLE_REDIRECT,'response_type'=>'code','scope'=>TMI_GOOGLE_SCOPE.($busy?' '.TMI_GOOGLE_BUSY_SCOPE:'').($live?' '.TMI_GOOGLE_LIVE_SCOPE:''),'access_type'=>'offline','prompt'=>'consent','state'=>$state,'code_challenge'=>rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='),'code_challenge_method'=>'S256']);
 }
 function tmiGoogleCallback():void{
  $p=$_SESSION['google_oauth']??[];unset($_SESSION['google_oauth'],$_SESSION['google_auth_url']);
@@ -56,15 +58,16 @@ function tmiGoogleCallback():void{
  if(!is_string($r['refresh_token']??null)||$r['refresh_token']===''||!in_array(TMI_GOOGLE_SCOPE,explode(' ',(string)($r['scope']??'')),true))throw new DomainException('Google no concedió acceso persistente al calendario de pruebas.');
  if(!empty($p['busy'])){
   if(!in_array(TMI_GOOGLE_BUSY_SCOPE,explode(' ',(string)($r['scope']??'')),true))throw new DomainException('Google no concedió el permiso de disponibilidad.');
+  if(!empty($p['live'])&&!in_array(TMI_GOOGLE_LIVE_SCOPE,explode(' ',(string)($r['scope']??'')),true))throw new DomainException('Google no concedió el permiso de eventos propios.');
   $old=tmiGoogleState(fn(array &$d)=>$d);
   if(!empty($old['calendar'])){
    [$status,$cal]=tmiGoogleApi('/calendars/'.rawurlencode($old['calendar']),'GET',$r['access_token']);
    if($status!==200||($cal['id']??null)!==$old['calendar'])throw new DomainException('Usa la misma cuenta Google que creó el calendario de pruebas.');
   }
   tmiGoogleBusyQuery($r['access_token'],time(),time()+3600);
-  tmiGoogleState(function(array &$d)use($r,$c,$old){
+  tmiGoogleState(function(array &$d)use($r,$c,$old,$p){
    if($d!==$old)throw new DomainException('La configuración cambió. Repite la autorización.');
-   $d['refresh']=$r['refresh_token'];$d['client_hash']=hash('sha256',$c['client_id']);$d['busy_enabled']=true;
+   $d['refresh']=$r['refresh_token'];$d['client_hash']=hash('sha256',$c['client_id']);$d['busy_enabled']=true;$d['live_events_enabled']=!empty($p['live']);
   });
   $_SESSION['flash']='Disponibilidad del calendario principal autorizada.';
  }else{
