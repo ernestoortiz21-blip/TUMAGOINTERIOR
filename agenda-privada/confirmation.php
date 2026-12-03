@@ -30,6 +30,20 @@ function tmiConfirmationSmtpConfig():array{
  if(!function_exists('curl_init')||!in_array('smtps',curl_version()['protocols']??[],true))throw new DomainException('El servidor PHP no admite SMTP seguro mediante cURL.');
  return $cfg;
 }
+// Authenticate and issue NOOP only; no message, recipient or DATA command.
+function tmiConfirmationSmtpDiagnose():string{
+ $cfg=tmiConfirmationSmtpConfig();$results=[];
+ foreach([['smtps://smtp.hostinger.com:465',465],['smtp://smtp.hostinger.com:587',587]] as [$url,$port]){
+  $ch=curl_init($url);
+  if(!$ch){$results[]=$port.': inicialización fallida';continue;}
+  try{
+   curl_setopt_array($ch,[CURLOPT_USERNAME=>$cfg['username'],CURLOPT_PASSWORD=>$cfg['password'],CURLOPT_CUSTOMREQUEST=>'NOOP',CURLOPT_NOBODY=>true,CURLOPT_USE_SSL=>CURLUSESSL_ALL,CURLOPT_RETURNTRANSFER=>true,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>10,CURLOPT_FOLLOWLOCATION=>false]);
+   $res=curl_exec($ch);$errno=curl_errno($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
+   $results[]=$port.': '.(($res!==false&&$status>=200&&$status<300)?'Conexión y NOOP aceptados':'Error cURL '.$errno.' / SMTP '.$status);
+  }catch(Throwable $e){$results[]=$port.': error de ejecución PHP';}finally{curl_close($ch);}
+ }
+ return implode(' · ',$results);
+}
 function tmiConfirmationSmtpSend(array $cfg,array $r,string $zone):bool{
  $sender='tumagointerior@tumagointerior.es';$recipient='ernestoortiz21@gmail.com';
  $subject='=?UTF-8?B?'.base64_encode('[PRUEBA SMTP] Tu encuentro está confirmado · Tu Mago Interior').'?=';
