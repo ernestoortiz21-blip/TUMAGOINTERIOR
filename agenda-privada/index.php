@@ -128,7 +128,7 @@ try{
             if(!$row||$row['kind']!=='paid')throw new DomainException('Solo reservas Sandbox verificadas.');
             $_SESSION['email_preview_id']=$id;
             tmiConfirmationTestMail($row);
-            $_SESSION['flash']='Correo de prueba aceptado por el servidor de correo. Comprueba tu bandeja de entrada y spam.';
+            $_SESSION['flash']='Correo de prueba aceptado por el servidor SMTP. Comprueba tu bandeja de entrada y spam.';
             tmiPreviewRedirect('','','book','email');
         }
         if(in_array($action,['google_connect','google_busy_connect','google_calendar','google_sync'],true)){
@@ -259,7 +259,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 7.0</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 8.0</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -278,8 +278,8 @@ $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($
 ?>
 <?php if($view==='book'&&$step==='email'):?>
 <section class="admin"><h2>Correo de confirmación · Vista previa</h2><p class="fine">Solo pruebas privadas. No se envían correos a consultantes ficticios ni a clientes reales. El botón de prueba envía únicamente a tu buzón Gmail de administración.</p>
-<?php if($emailRow):?><div style="max-width:640px;margin:20px auto"><?=tmiConfirmationHtml($emailRow,$zone)?></div><p class="fine">Estado de envío: <?=tmiPreviewH(match($emailRow['mail_test']??''){'accepted'=>'Aceptado por el servidor de correo (entrega no verificada)','attempted'=>'Intento registrado; comprobar buzón antes de repetir',default=>'Sin enviar'})?></p>
-<?php if(empty($emailRow['mail_test'])&&is_string($emailRow['meet']??null)&&tmiGoogleMeetValid($emailRow['meet'])):?><form method="post" action="?step=email"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($emailRow['id'])?>"><button class="primary" name="action" value="email_test">Enviar una prueba a ernestoortiz21@gmail.com</button></form><?php elseif(empty($emailRow['meet'])):?><p class="fine">El envío de prueba se habilita cuando Meet está disponible.</p><?php endif;?>
+<?php if($emailRow):?><div style="max-width:640px;margin:20px auto"><?=tmiConfirmationHtml($emailRow,$zone)?></div><p class="fine">Estado de envío SMTP: <?=tmiPreviewH(match($emailRow['smtp_test']??''){'accepted'=>'Aceptado por el servidor de correo (entrega no verificada)','attempted'=>'Intento registrado; comprobar buzón antes de repetir',default=>'Sin enviar'})?></p>
+<?php if(empty($emailRow['smtp_test'])&&is_string($emailRow['meet']??null)&&tmiGoogleMeetValid($emailRow['meet'])):?><form method="post" action="?step=email"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($emailRow['id'])?>"><button class="primary" name="action" value="email_test">Enviar prueba SMTP al administrador</button></form><?php elseif(empty($emailRow['meet'])):?><p class="fine">El envío de prueba se habilita cuando Meet está disponible.</p><?php endif;?>
 <?php else:?><p>Selecciona una reserva pagada desde Google Calendar.</p><?php endif;?><p><a href="?step=google">Volver a Google Calendar</a></p></section>
 <?php elseif($view==='book'&&$step==='google'):
 $gs=tmiGoogleStatus();$authurl=$_SESSION['google_auth_url']??'';
