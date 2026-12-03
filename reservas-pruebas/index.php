@@ -9,7 +9,10 @@ const TEST_CURRENCY = 'EUR';
 function config(): array {
     $file = PRIVATE_DIR . '/config.json';
     if (!is_file($file) || !is_readable($file)) throw new RuntimeException('CONFIG_NOT_READABLE');
-    $c = json_decode((string)file_get_contents($file), true, 16, JSON_THROW_ON_ERROR);
+    $raw = @file_get_contents($file);
+    if ($raw === false) throw new RuntimeException('CONFIG_NOT_READABLE');
+    try { $c = json_decode($raw, true, 16, JSON_THROW_ON_ERROR); }
+    catch (JsonException $e) { throw new RuntimeException('CONFIG_JSON_INVALID'); }
     if (!is_array($c) || ($c['environment'] ?? '') !== 'sandbox') throw new RuntimeException('SANDBOX_REQUIRED');
     foreach (['paypal_client_id','paypal_client_secret'] as $k) {
         if (!is_string($c[$k] ?? null) || strlen($c[$k]) < 15 || strlen($c[$k]) > 300 || str_starts_with($c[$k], 'PEGAR_') || preg_match('/\s/', $c[$k])) throw new RuntimeException('CREDENTIALS_MISSING');
@@ -38,7 +41,7 @@ function accessToken(array $c): string {
 }
 function safeCode(Throwable $e): string {
     $m=$e->getMessage();
-    return preg_match('/^(CONFIG_NOT_READABLE|SANDBOX_REQUIRED|CREDENTIALS_MISSING|CURL_MISSING|CURL_INIT|PAYPAL_NETWORK|PAYPAL_HTTP_[0-9]{3}|PAYPAL_RESPONSE|TOKEN_MISSING)$/D',$m)?$m:'CONFIG_OR_RESPONSE_INVALID';
+    return preg_match('/^(CONFIG_NOT_READABLE|CONFIG_JSON_INVALID|SANDBOX_REQUIRED|CREDENTIALS_MISSING|CURL_MISSING|CURL_INIT|PAYPAL_NETWORK|PAYPAL_HTTP_[0-9]{3}|PAYPAL_RESPONSE|TOKEN_MISSING)$/D',$m)?$m:'CONFIG_OR_RESPONSE_INVALID';
 }
 if (PHP_SAPI==='cli') {
     try {
@@ -61,12 +64,33 @@ function h(string $s): string {return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTIT
 function uuid(): string {return bin2hex(random_bytes(16));}
 function post(string $key): string {return is_string($_POST[$key]??null)?$_POST[$key]:'';}
 function redirectTo(string $url): never {header('Location: '.$url,true,303);exit;}
-$c=[];$ready=false;$error='';$notice='';
-try { $c=config(); $ready=($c['enabled']??false)===true && is_string($c['sandbox_test_key']??null) && strlen($c['sandbox_test_key'])>=32; } catch(Throwable $e) {}
+$c=[];$ready=false;$error='';$notice='R0';
+try {
+    $c=config();
+    if (($c['enabled']??false)!==true) { $notice='R3'; }
+    elseif (!is_string($c['sandbox_test_key']??null) || !preg_match('/^[a-f0-9]{64}$/D',$c['sandbox_test_key'])) { $notice='R4'; }
+    else {
+        $dm=@fileperms(PRIVATE_DIR); $fm=@fileperms(PRIVATE_DIR.'/config.json');
+        if ($dm===false || $fm===false || ($dm&0777)!==0700 || ($fm&0777)!==0600) { $notice='R5'; }
+        else { $ready=true; $notice='OK'; }
+    }
+} catch(Throwable $e) {
+    $notice=match($e->getMessage()) {
+        'CONFIG_NOT_READABLE'=>'R1',
+        'CONFIG_JSON_INVALID'=>'R2',
+        'SANDBOX_REQUIRED','CREDENTIALS_MISSING'=>'R6',
+        'CURL_MISSING'=>'R7',
+        default=>'R0'
+    };
+}
 if ($ready) {
     session_name('TMIRESERVAS_TEST');
     session_set_cookie_params(['lifetime'=>0,'path'=>'/reservas-pruebas/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
     session_start();
+    $keyVersion=hash('sha256',$c['sandbox_test_key']);
+    if (!hash_equals((string)($_SESSION['key_version']??''),$keyVersion)) {
+        $_SESSION=[];session_regenerate_id(true);$_SESSION['key_version']=$keyVersion;
+    }
     $_SESSION['csrf']??=uuid();
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         if (!hash_equals($_SESSION['csrf'],post('csrf'))) {http_response_code(400);$error='Solicitud no válida.';}
@@ -126,7 +150,7 @@ $csrf=$ready?h($_SESSION['csrf']):'';
 *{box-sizing:border-box}body{margin:0;background:#f8f5f8;color:#35263e;font:16px/1.6 system-ui,sans-serif}main{max-width:760px;margin:40px auto;padding:30px;background:white;border:1px solid #d6bd8b}h1{font:2.4rem Georgia,serif;margin:12px 0;color:#49334e}label{display:block;font-weight:600;margin-top:16px}select,input{font:inherit;width:100%;padding:12px;border:1px solid #b5a2bd;background:white;color:#35263e}button,.btn{font:inherit;display:inline-block;text-decoration:none;background:#49334e;color:#fff4db;border:1px solid #c4a265;padding:12px 20px;cursor:pointer;margin-top:15px}.note{padding:15px;background:#f3e8f4}.error{padding:12px;border:1px solid #b45;color:#842}.fine{font-size:.85rem;color:#615567}img{width:75px}a{color:#49334e}form{margin-top:12px}@media(max-width:600px){main{margin:12px;padding:20px}}
 </style></head><body><main><img src="/assets/umbral-emblema.webp" alt="Tu Mago Interior"><h1>Reserva tu encuentro</h1><p class="note"><strong>Entorno de pruebas.</strong> Esta agenda no ofrece horarios reales, no registra citas y no admite dinero real. No introduzcas datos personales reales.</p>
 <?php if($error!==''):?><p class="error" role="alert"><?=h($error)?></p><?php endif;?>
-<?php if(!$ready):?><p>El entorno de pruebas aún está desactivado.</p><p><a href="/#reservar">Volver a las reservas actuales</a></p>
+<?php if(!$ready):?><p>El entorno de pruebas aún está desactivado.</p><p class="fine">Referencia de diagnóstico: <?=h($notice)?> · Versión 2.</p><p><a href="/#reservar">Volver a las reservas actuales</a></p>
 <?php elseif(!$unlocked):?><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="action" value="unlock"><label for="key">Clave privada de pruebas</label><input id="key" name="key" type="password" required autocomplete="off"><button>Acceder</button></form>
 <?php elseif($done):?><p class="note" role="status">Pago de Sandbox verificado por el servidor: 1,00 EUR de prueba. No se ha registrado ninguna cita real.</p><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button name="action" value="reset">Nueva prueba</button></form>
 <?php elseif(is_array($o)):?><p>Hay una orden de prueba en curso. Si ya la aprobaste en PayPal, verifica el resultado.</p><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button name="action" value="capture">Verificar y capturar pago de prueba</button></form><p><a href="<?=h($o['approval'])?>">Continuar en PayPal Sandbox</a></p><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button name="action" value="reset">Reiniciar prueba</button></form>
