@@ -166,6 +166,29 @@ try{
             $_SESSION['flash']=tmiConfirmationSmtpDiagnose();
             tmiPreviewRedirect('','','book','google');
         }
+        if($action==='smtp_accelerate_demo'){
+            $step='email';$id=tmiPreviewInput('id');
+            if($id!=='960d31a9786c3f41dfa4ebeb')throw new DomainException('Prueba acelerada no disponible para esta reserva.');
+            $_SESSION['email_preview_id']=$id;
+            $cfg=tmiConfirmationSmtpConfig();
+            if(($cfg['automation_sandbox']??false)!==true)throw new DomainException('Automatización Sandbox desactivada.');
+            unset($cfg);
+            tmiPreviewStore(function(array &$rows)use($id){
+                $now=time();
+                foreach($rows as &$row)if($row['id']===$id&&$row['kind']==='paid'){
+                    if(!isset(TMI_DEMO_CONTACTS[$row['profile']??''])||!empty($row['smtp_accelerated_at'])||($row['smtp_queue']['confirm']['status']??'')!=='accepted'||($row['smtp_queue']['24h']['status']??'')!=='pending'||($row['smtp_queue']['1h']['status']??'')!=='pending'||$row['start']<=$now+7200||!is_string($row['meet']??null)||!tmiGoogleMeetValid($row['meet']))throw new DomainException('La reserva no reúne las condiciones de la prueba acelerada.');
+                    $row['smtp_accelerated_at']=$now;
+                    foreach(['24h'=>0,'1h'=>300] as $type=>$delay){
+                        $row['smtp_queue'][$type]['original_due']=$row['smtp_queue'][$type]['due'];
+                        $row['smtp_queue'][$type]['due']=$now+$delay;
+                    }
+                    return;
+                }
+                throw new DomainException('Reserva de prueba no encontrada.');
+            });
+            $_SESSION['flash']='Prueba acelerada programada: primer recordatorio ahora y segundo en cinco minutos; se procesan por Cron. No se repetirán en sus fechas originales.';
+            tmiPreviewRedirect('','','book','email');
+        }
         if(in_array($action,['email_test','email_retry'],true)){
             $step='email';$id=tmiPreviewInput('id');
             if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia no válida.');
@@ -305,7 +328,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 8.3.2</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 8.3.3</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -326,6 +349,7 @@ $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($
 <section class="admin"><h2>Correo de confirmación · Vista previa</h2><p class="fine">Solo pruebas privadas. No se envían correos a consultantes ficticios ni a clientes reales. El botón de prueba envía únicamente a tu buzón Gmail de administración.</p>
 <?php if($emailRow):?><div style="max-width:640px;margin:20px auto"><?=tmiConfirmationHtml($emailRow,$zone)?></div><p class="fine">Estado de envío SMTP: <?=tmiPreviewH(match($emailRow['smtp_test']??''){'accepted'=>'Aceptado por el servidor de correo (entrega no verificada)','attempted'=>'Intento registrado; comprobar buzón antes de repetir',default=>'Sin enviar'})?></p>
 <?php if(!empty($emailRow['smtp_queue'])):?><div class="notice"><strong>Cola automática Sandbox</strong><p>Envíos exclusivos al buzón administrativo. Un intento no confirmado requiere revisión; no se repite automáticamente.</p><?php foreach(['confirm'=>'Confirmación','24h'=>'Recordatorio 24 horas','1h'=>'Recordatorio 1 hora'] as $type=>$label):$job=$emailRow['smtp_queue'][$type]??[];?><p><?=tmiPreviewH($label)?> · <?=tmiPreviewH(isset($job['due'])?date('d/m/Y H:i',$job['due']).' (Madrid)':'—')?> · <?=tmiPreviewH(match($job['status']??''){'pending'=>'Pendiente','accepted'=>'Aceptado por SMTP','attempted','uncertain'=>'Revisar envío','skipped'=>'Omitido',default=>'Sin registro'})?></p><?php endforeach;?></div>
+<?php if(!empty($emailRow['smtp_accelerated_at'])):?><p class="fine">Prueba acelerada activada únicamente para esta reserva ficticia. Los recordatorios no se repetirán en sus fechas originales.</p><?php elseif($emailRow['id']==='960d31a9786c3f41dfa4ebeb'&&($emailRow['smtp_queue']['confirm']['status']??'')==='accepted'&&($emailRow['smtp_queue']['24h']['status']??'')==='pending'&&($emailRow['smtp_queue']['1h']['status']??'')==='pending'&&$emailRow['start']>time()+7200):?><form method="post" action="?step=email"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($emailRow['id'])?>"><p class="fine">Solo esta reserva Sandbox: adelanta ambos recordatorios para probar Cron. No se repetirán en las fechas originales.</p><button class="secondary" name="action" value="smtp_accelerate_demo">Activar prueba acelerada de recordatorios</button></form><?php endif;?>
 <?php elseif(empty($emailRow['smtp_test'])&&is_string($emailRow['meet']??null)&&tmiGoogleMeetValid($emailRow['meet'])):?><form method="post" action="?step=email"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($emailRow['id'])?>"><button class="primary" name="action" value="email_test">Enviar prueba SMTP al administrador</button></form><?php elseif(tmiConfirmationRetryAllowed($emailRow)&&is_string($emailRow['meet']??null)&&tmiGoogleMeetValid($emailRow['meet'])):?><form method="post" action="?step=email"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($emailRow['id'])?>"><p><label><input type="checkbox" name="confirm_retry" value="1" required> He revisado Gmail y spam y no he recibido la prueba anterior.</label></p><button class="primary" name="action" value="email_retry">Reintentar envío SMTP (una vez)</button></form><?php elseif(empty($emailRow['meet'])):?><p class="fine">El envío de prueba se habilita cuando Meet está disponible.</p><?php endif;?>
 <?php else:?><p>Selecciona una reserva pagada desde Google Calendar.</p><?php endif;?><p><a href="?step=google">Volver a Google Calendar</a></p></section>
 <?php elseif($view==='book'&&$step==='google'):
