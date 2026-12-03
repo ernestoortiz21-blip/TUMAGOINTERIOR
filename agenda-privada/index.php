@@ -121,6 +121,13 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if($action==='smtp_diagnose'){
+            $step='google';
+            if(time()<($_SESSION['smtp_diag_next']??0))throw new DomainException('Espera antes de repetir el diagnóstico.');
+            $_SESSION['smtp_diag_next']=time()+30;
+            $_SESSION['flash']=tmiConfirmationSmtpDiagnose();
+            tmiPreviewRedirect('','','book','google');
+        }
         if($action==='email_test'){
             $step='email';$id=tmiPreviewInput('id');
             if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia no válida.');
@@ -259,7 +266,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 8.0</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 8.1</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -285,6 +292,7 @@ $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($
 $gs=tmiGoogleStatus();$authurl=$_SESSION['google_auth_url']??'';
 ?><section class="admin"><h2>Google Calendar y Meet · Pruebas</h2><p class="fine">Conexión independiente de Calendly. Solo se crean eventos transparentes, sin invitados ni recordatorios, en un calendario secundario creado por esta aplicación.</p>
 <p><strong>Credenciales OAuth:</strong> <?= $gs['configured']?'Configuradas':'Pendientes'?></p><p><strong>Autorización:</strong> <?= $gs['authorized']?'Guardada (pendiente de comprobar vigencia)':'Pendiente'?></p><p><strong>Calendario:</strong> <?= $gs['calendar']?'Tu Mago Interior · Pruebas':'Pendiente de crear'?></p>
+<div class="notice"><strong>Diagnóstico de correo SMTP</strong><p>Comprueba los puertos 465 y 587 sin enviar correos ni mostrar credenciales.</p><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="smtp_diagnose">Comprobar conexión SMTP</button></form></div>
 <?php if($gs['configured']&&$gs['authorized']):?>
 <div class="notice"><strong>Disponibilidad del calendario principal</strong><p>Consulta solo intervalos ocupados, sin modificar citas. <?php try{echo tmiGoogleBusyEnabled()?'Autorización registrada.':'Todavía en modo simulado.';}catch(Throwable $e){echo 'Estado no verificable.';}?></p>
 <form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="google_busy_connect">Autorizar o renovar disponibilidad</button></form>
