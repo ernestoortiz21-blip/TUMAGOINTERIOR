@@ -28,7 +28,10 @@ function tmiLiveCheckoutBegin(array $post,string $id):array{
     $r['contract_snapshot']=tmiLiveContractSnapshot($legal);
     $r['contract_hash']=hash('sha256',$r['contract_snapshot']);
     if(!in_array(['start'=>$r['start'],'end'=>$r['end']],tmiPreviewSlots(date('Y-m-d',$r['start']),SERVICES[$r['service']][1]),true))throw new DomainException('Horario no válido.');
+    // Until a separate public release exists, permit only one private Tarot pilot.
+    if($r['service']!=='tarot'||$r['price_cents']!==3000)throw new DomainException('El piloto admite únicamente Tarot por 30 EUR.');
     tmiLiveLedgerStore(function(array &$rows)use($r){
+        foreach($rows as $existing)if($existing['id']!==$r['id'])throw new DomainException('El piloto ya tiene una referencia. Revisión administrativa necesaria antes de otra prueba.');
         $busy=tmiLiveRequireGoogleBusy($r['start'],$r['end']);
         tmiLiveCheckoutInsert($rows,$r,$busy,time());
     });
