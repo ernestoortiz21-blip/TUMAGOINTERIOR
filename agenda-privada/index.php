@@ -538,7 +538,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.7</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.8</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -558,7 +558,30 @@ $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($
 <?php if($view==='book'&&$step==='release-check'):?>
 <section class="admin"><h2>Preparación del lanzamiento</h2><p class="notice">Diagnóstico de solo lectura. No habilita cobros.</p>
 <?php
-$checks=[];
+$checks=[];$diagnostics=[];
+foreach(['PayPal'=>'paypal-live.json','Legal'=>'legal-agenda.json'] as $label=>$filename){
+    $path=DIR_PRIVATE.'/'.$filename;
+    if(!is_file($path)||is_link($path)){$diagnostics[]=$label.': archivo ausente o no permitido.';continue;}
+    if(!tmiPreviewPrivateMode($path,0600)){$diagnostics[]=$label.': permisos distintos de 600.';continue;}
+    $raw=@file_get_contents($path,false,null,0,16385);
+    if($raw===false||strlen($raw)>16384){$diagnostics[]=$label.': archivo ilegible o demasiado grande.';continue;}
+    try{$data=json_decode($raw,true,8,JSON_THROW_ON_ERROR);}catch(Throwable $e){$diagnostics[]=$label.': JSON inválido; revisa comas, comillas y llaves.';unset($raw);continue;}
+    unset($raw);
+    if(!is_array($data)){$diagnostics[]=$label.': se requiere un objeto JSON.';continue;}
+    if($label==='PayPal'){
+        if(($data['environment']??null)!=='live')$diagnostics[]='PayPal: environment debe ser live.';
+        if(!is_bool($data['payments_enabled']??null))$diagnostics[]='PayPal: payments_enabled debe ser booleano.';
+        foreach(['paypal_client_id','paypal_client_secret'] as $k){$v=$data[$k]??null;if(!is_string($v)||strlen($v)<15||strlen($v)>300||preg_match('/\\s/',$v)||str_starts_with($v,'PEGAR_'))$diagnostics[]='PayPal: formato incorrecto de '.$k.'.';}
+        if(!is_string($data['merchant_id']??null)||!preg_match('/^[A-Z0-9]{8,40}$/D',$data['merchant_id']))$diagnostics[]='PayPal: merchant_id ausente o incorrecto.';
+    }else{
+        foreach(['brand','holder','nif','address','postal_code','city','province','country','email','tax_status','terms_version'] as $k){$v=$data[$k]??null;if(!is_string($v)||trim($v)===''||strlen($v)>300||preg_match('/[\\x00-\\x1f]/',$v))$diagnostics[]='Legal: campo incompleto o formato incorrecto: '.$k.'.';}
+        if(!is_string($data['postal_code']??null)||!preg_match('/^[0-9]{5}$/D',$data['postal_code']))$diagnostics[]='Legal: postal_code debe contener cinco dígitos entre comillas.';
+        if(!is_string($data['email']??null)||!filter_var($data['email'],FILTER_VALIDATE_EMAIL))$diagnostics[]='Legal: email no válido.';
+        if(!in_array($data['tax_status']??null,['pending','unknown','included','exempt'],true))$diagnostics[]='Legal: tax_status no reconocido.';
+        if(!is_bool($data['approved']??null))$diagnostics[]='Legal: approved debe ser booleano.';
+    }
+    unset($data,$v);
+}
 try{$lc=tmiLiveTransportConfig();$checks['Configuración PayPal Live']=true;$checks['Merchant ID presente']=is_string($lc['merchant_id']??null)&&preg_match('/^[A-Z0-9]{8,40}$/D',$lc['merchant_id'])===1;$checks['Pagos desactivados durante preparación']=$lc['payments_enabled']===false;unset($lc);}catch(Throwable $e){$checks['Configuración PayPal Live']=false;}
 try{$gd=tmiGoogleState(fn(array &$v)=>$v);$checks['Permisos Google registrados']=!empty($gd['live_events_enabled'])&&!empty($gd['busy_enabled']);unset($gd);}catch(Throwable $e){$checks['Permisos Google registrados']=false;}
 try{$sc=tmiConfirmationSmtpConfig();$checks['SMTP Live configurado']=($sc['automation_live']??false)===true;unset($sc);}catch(Throwable $e){$checks['SMTP Live configurado']=false;}
@@ -566,7 +589,7 @@ try{tmiLiveLedgerStore(fn(array &$rows)=>count($rows));$checks['Registro privado
 try{$legal=tmiLiveLegalConfig();$checks['Archivo legal completo y privado']=true;$checks['Fiscalidad determinada']=in_array($legal['tax_status'],['included','exempt'],true);$checks['Aprobación documental registrada']=$legal['approved']===true;unset($legal);}catch(Throwable $e){$checks['Archivo legal completo y privado']=false;}
 $checks['Condiciones legales aprobadas para producción']=defined('TMI_LIVE_LEGAL_VERSION');
 foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?>
-<p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
+<?php foreach($diagnostics as $message):?><p class="notice"><?=tmiPreviewH($message)?></p><?php endforeach;?><p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
 <?php elseif($view==='book'&&$step==='live-return'):?>
 <section class="receipt"><h2>Estado de tu reserva</h2><?php
 try{
