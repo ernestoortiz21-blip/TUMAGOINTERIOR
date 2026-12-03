@@ -14,6 +14,7 @@ const PREVIEW_URL='/agenda-privada/';
 const TMI_ZONES=['Europe/Madrid'=>'España peninsular','Atlantic/Canary'=>'Islas Canarias','America/Bogota'=>'Colombia','America/Lima'=>'Perú','America/Mexico_City'=>'México (Ciudad de México)','America/Santiago'=>'Chile (Santiago)','America/Argentina/Buenos_Aires'=>'Argentina','America/Caracas'=>'Venezuela','America/Guayaquil'=>'Ecuador continental','America/New_York'=>'Estados Unidos (Este)','America/Los_Angeles'=>'Estados Unidos (Pacífico)','UTC'=>'UTC'];
 const TMI_DEMO_CONTACTS=['demo1'=>['Consultante de prueba 1','consultante1@example.invalid','000 000 001'],'demo2'=>['Consultante de prueba 2','consultante2@example.invalid','000 000 002']];
 const SERVICES=['tarot'=>['Tarot evolutivo',90], 'registros'=>['Registros akáshicos',90], 'umbral'=>['El Umbral de un Nuevo Ciclo',60]];
+require_once __DIR__.'/sandbox-payment.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -56,7 +57,7 @@ function tmiPreviewSlots(string $d,int $duration):array{
     return $out;
 }
 function tmiPreviewOverlaps(array $state,int $a,int $b):bool{
-    foreach($state as $r)if($r['start']<$b&&$r['end']>$a)return true;
+    foreach($state as $r)if(!tmiPayExpired($r)&&$r['start']<$b&&$r['end']>$a)return true;
     return false;
 }
 // Dedicated lock protects the read/check/write transaction across all PHP processes.
@@ -72,7 +73,7 @@ function tmiPreviewStore(callable $fn):mixed{
             $raw=file_get_contents($file);if($raw===false)throw new RuntimeException('Storage');
             $rows=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
             if(!is_array($rows)||!array_is_list($rows))throw new RuntimeException('Storage');
-            foreach($rows as $r)if(!is_array($r)||!is_string($r['id']??null)||!is_int($r['start']??null)||!is_int($r['end']??null)||!is_string($r['service']??null)||!in_array($r['kind']??null,['demo','block'],true))throw new RuntimeException('Storage');
+            foreach($rows as $r)if(!is_array($r)||!is_string($r['id']??null)||!is_int($r['start']??null)||!is_int($r['end']??null)||!is_string($r['service']??null)||!in_array($r['kind']??null,['demo','block','hold','paid'],true))throw new RuntimeException('Storage');
         }
         $old=$rows;$result=$fn($rows);
         if($rows!==$old){
@@ -89,13 +90,13 @@ function tmiPreviewStore(callable $fn):mixed{
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
     $secret=tmiPreviewKey();$ready=true;
     session_name('TMICALENDAR_PREVIEW');
-    session_set_cookie_params(['lifetime'=>0,'path'=>PREVIEW_URL,'secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+    session_set_cookie_params(['lifetime'=>0,'path'=>PREVIEW_URL,'secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
     if(!session_start())throw new RuntimeException('Session');
     $version=hash('sha256',$secret);
     if(!hash_equals((string)($_SESSION['version']??''),$version)){$_SESSION=[];session_regenerate_id(true);$_SESSION['version']=$version;}
@@ -116,6 +117,18 @@ try{
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
         if($action==='logout'){$_SESSION=[];session_destroy();tmiPreviewRedirect();}
+        if(in_array($action,['pay_continue','pay_verify','pay_cancel'],true)){
+            if($view!=='book')throw new DomainException('Acción no disponible.');
+            $step='payment';$id=tmiPayActiveId();if($id==='')throw new DomainException('No hay una orden de esta sesión.');
+            if($action==='pay_continue')tmiPayContinue($id);
+            if($action==='pay_verify')tmiPayVerify($id);
+            tmiPreviewStore(function(array &$rows)use($id){
+                $r=tmiPayFind($rows,$id);
+                if($r&&($r['kind']!=='hold'||!empty($r['capture_started'])))throw new DomainException('No se puede liberar una captura pendiente o completada.');
+                $rows=array_values(array_filter($rows,fn($r)=>$r['id']!==$id));
+            });
+            unset($_SESSION['payment_id']);$_SESSION['flash']='Retención de prueba cancelada. No se ha solicitado ninguna captura.';tmiPreviewRedirect();
+        }
         if(in_array($action,['demo','block'],true)){
             if(($action==='block')!==($view==='admin'))throw new DomainException('Acción no disponible en esta vista.');
             $profile=tmiPreviewInput('profile');
@@ -125,18 +138,27 @@ try{
             $date=$d;$service=$s;$choice=null;
             foreach(tmiPreviewSlots($d,SERVICES[$s][1]) as $slot)if((string)$slot['start']===$start)$choice=$slot;
             if($choice===null)throw new DomainException('Horario no válido.');
+            if($action==='demo'){
+                $step='payment';$active=tmiPayActiveId();
+                if($active!==''){
+                    $prior=tmiPreviewStore(fn(array &$rows)=>tmiPayFind($rows,$active));
+                    if($prior&&$prior['kind']==='hold'&&!tmiPayExpired($prior))throw new DomainException('Tienes una orden pendiente. Continúa o cancela esa prueba antes de iniciar otra.');
+                    unset($_SESSION['payment_id']);
+                }
+                tmiPayConfig();
+            }
             $record=tmiPreviewStore(function(array &$rows)use($choice,$s,$action,$profile){
                 // Expired historical demo rows are not needed.
-                $rows=array_values(array_filter($rows,fn($r)=>$r['end']>=time()-86400*7));
+                $rows=array_values(array_filter($rows,fn($r)=>!tmiPayExpired($r)&&(in_array($r['kind'],['hold','paid'],true)||$r['end']>=time()-86400*7)));
                 if(tmiPreviewOverlaps($rows,$choice['start'],$choice['end']))throw new DomainException('Ese horario ya está ocupado.');
                 if(count($rows)>=500)throw new DomainException('Límite de pruebas alcanzado.');
                 $record=['id'=>bin2hex(random_bytes(12)),'kind'=>$action,'service'=>$s,'start'=>$choice['start'],'end'=>$choice['end']];
-                if($action==='demo')$record['profile']=$profile;
+                if($action==='demo'){$record['kind']='hold';$record['profile']=$profile;$record['expires']=time()+1200;$record['capture_started']=false;}
                 $rows[]=$record;return $record;
             });
             if($action==='demo'){
-                $_SESSION['receipt']=$record['id'];
-                tmiPreviewRedirect($d,$s,'book','receipt');
+                $_SESSION['payment_id']=$record['id'];
+                tmiPayContinue($record['id']);
             }
             $_SESSION['flash']='Bloqueo de prueba guardado.';tmiPreviewRedirect($d,$s,'admin');
         }
@@ -144,30 +166,35 @@ try{
             if($view!=='admin')throw new DomainException('Acción reservada a la vista de gestión.');
             $id=tmiPreviewInput('id');
             if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Registro no válido.');
-            tmiPreviewStore(function(array &$rows)use($id){$rows=array_values(array_filter($rows,fn($r)=>$r['id']!==$id));});
+            tmiPreviewStore(function(array &$rows)use($id){
+                $r=tmiPayFind($rows,$id);
+                if($r&&(in_array($r['kind'],['paid'],true)||($r['kind']==='hold'&&!empty($r['capture_started']))))throw new DomainException('Registro de pago conservado para conciliación. No se puede borrar.');
+                $rows=array_values(array_filter($rows,fn($r)=>$r['id']!==$id));
+            });
             $_SESSION['flash']='Horario liberado.';tmiPreviewRedirect($date,$service,'admin');
         }
         throw new DomainException('Acción no válida.');
     }
     $msg=(string)($_SESSION['flash']??'');unset($_SESSION['flash']);
 }catch(DomainException $e){$error=$e->getMessage();}
-catch(Throwable $e){$ready=false;$authed=false;$error='No se pudo abrir la configuración privada. Revisa la clave y los permisos.';}
+catch(Throwable $e){$error='No se pudo completar la operación. Revisa la configuración privada o vuelve a intentar.';if(!isset($_SESSION['csrf'])){$ready=false;$authed=false;}}
 $storageOK=false;
 if($authed&&$ready){
-    try{$state=tmiPreviewStore(fn(array &$rows)=>$rows);$storageOK=true;}
+    try{$state=tmiPreviewStore(function(array &$rows){$rows=array_values(array_filter($rows,fn($r)=>!tmiPayExpired($r)));return $rows;});$storageOK=true;}
     catch(Throwable $e){$error='No se pudo abrir el almacenamiento privado de pruebas.';}
 }
 $available=$storageOK?array_values(array_filter(tmiPreviewSlots($date,SERVICES[$service][1]),fn($s)=>!tmiPreviewOverlaps($state,$s['start'],$s['end']))):[];
 usort($state,fn($a,$b)=>$a['start']<=>$b['start']);
-$receipt=null;if($authed&&$storageOK&&$view==='book'&&$step==='receipt')foreach($state as $row)if($row['id']===($_SESSION['receipt']??null)&&$row['kind']==='demo'){$receipt=$row;break;}
+$pending=$authed&&$storageOK?tmiPayFind($state,tmiPayActiveId()):null;
+$receipt=null;if($authed&&$storageOK&&$view==='book'&&$step==='receipt')foreach($state as $row)if($row['id']===($_SESSION['receipt']??null)&&in_array($row['kind'],['demo','paid'],true)){$receipt=$row;break;}
 $csrf=$ready?tmiPreviewH((string)($_SESSION['csrf']??'')):'';
 ?>
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Agenda privada | Tu Mago Interior</title><style>
 :root{--ink:#30283b;--muted:#716779;--accent:#674581;--pale:#f1eaf7;--line:#e6e1e9;--gold:#a98a50}*{box-sizing:border-box}body{margin:0;background:#f8f7f9;color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}a{color:var(--accent)}button,input,select{font:inherit}button,a,input,select{outline-offset:3px}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold)}.wrap{max-width:1120px;margin:48px auto;padding:0 20px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px}.brand{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}.quiet{border:0;background:none;color:var(--accent);cursor:pointer;padding:7px}.notice{font-size:13px;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:12px 0}.error{color:#842;border-color:#deb5b5}.shell{background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #3322460c;display:grid;grid-template-columns:30% 70%;min-height:530px;overflow:hidden}.details{padding:30px 26px;border-right:1px solid var(--line)}.logo{width:70px;height:70px;object-fit:contain;display:block;margin-bottom:18px}.host{font-weight:600;color:var(--muted);font-size:14px}h1{font-size:27px;line-height:1.2;margin:8px 0 22px;letter-spacing:-.03em}h2{font-size:20px;margin:0 0 20px;letter-spacing:-.02em}h3{font-size:15px;font-weight:600;margin:0 0 16px}.meta{display:flex;align-items:center;gap:9px;color:var(--muted);font-weight:600;margin:12px 0}.meta svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6}.details p{color:var(--muted);font-size:14px;margin:22px 0}.switch{display:block;border:1px solid var(--line);border-radius:8px;padding:10px 12px;text-decoration:none;margin:8px 0;color:var(--ink);font-size:13px}.switch.active{background:var(--pale);border-color:#bba6cd;color:var(--accent);font-weight:600}.booking{padding:30px}.bookinggrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:26px}.monthbar{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px;gap:8px}.monthbar strong{font-weight:600}.arrows{display:flex;gap:8px}.arrow{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--pale);color:var(--accent);text-decoration:none;font-size:23px;line-height:1}.arrow.disabled{background:transparent;color:#c5bec8}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;align-items:center}.weekday{font-size:11px;color:var(--muted);font-weight:600;padding:7px 0}.cell{display:grid;place-items:center;min-width:0;aspect-ratio:1;max-width:46px;width:100%;margin:auto;border-radius:50%;text-decoration:none;font-weight:600;color:var(--accent);background:var(--pale)}.cell:hover{background:#e2d4ef}.cell.off{background:none;color:#b9b2be;font-weight:400}.cell.selected{background:var(--accent);color:white}.tz{margin-top:24px;color:var(--muted);font-size:13px}.tz strong{display:block;color:var(--ink);margin-bottom:5px}.times{max-height:420px;overflow:auto;padding-right:3px}.time{display:block;width:100%;text-align:center;border:1px solid #b7a3cc;border-radius:7px;padding:12px 8px;color:var(--accent);text-decoration:none;font-weight:600;margin:0 0 9px;background:white}.time:hover{border-color:var(--accent);background:var(--pale)}.time.selected{background:var(--accent);color:white;border-color:var(--accent)}.primary{border:1px solid var(--accent);background:var(--accent);color:white;border-radius:7px;padding:12px 16px;cursor:pointer;font-weight:600}.secondary{border:1px solid #b7a3cc;background:white;color:var(--accent);border-radius:7px;padding:10px 12px;cursor:pointer}.confirm{display:grid;gap:8px;margin:12px 0}.confirm p{margin:0;font-size:13px;color:var(--muted)}.admin{margin-top:22px;background:white;border:1px solid var(--line);border-radius:10px;padding:18px 22px}.admin summary{cursor:pointer;font-weight:600}.entry{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:12px 0}.fine{font-size:13px;color:var(--muted)}.login{max-width:440px;margin:70px auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:32px}.login input{display:block;width:100%;border:1px solid #b7a3cc;border-radius:7px;padding:12px;margin:8px 0 16px}.footer{margin-top:18px;font-size:13px;color:var(--muted)}@media(max-width:850px){.shell{grid-template-columns:1fr}.details{border-right:0;border-bottom:1px solid var(--line)}.booking{padding:24px}.wrap{margin:20px auto}.details{padding:24px}.details p{margin:14px 0}.logo{width:56px;height:56px}}@media(max-width:520px){.wrap{padding:0 10px}.bookinggrid{grid-template-columns:1fr;gap:24px}.booking,.details{padding:20px}.times{max-height:none}.calendar{gap:4px}.cell{max-width:42px}.entry{align-items:flex-start;flex-direction:column}.login{margin:30px 12px;padding:24px}.top{font-size:12px}}
 .navlinks{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.navlinks a{text-decoration:none;font-weight:600}.navlinks form{margin:0}.field{display:block;width:100%;border:1px solid #b7a3cc;border-radius:7px;padding:12px;margin:6px 0 16px;background:white;color:var(--ink)}.formlabel{font-weight:600;display:block}.profilecard{border:1px solid var(--line);border-radius:8px;padding:14px;margin:10px 0 18px}.profilecard p{margin:4px 0}.consent{display:flex;align-items:flex-start;gap:8px;margin:15px 0;color:var(--muted);font-size:13px}.consent input{margin-top:4px;accent-color:var(--accent)}.receipt{max-width:660px;margin:24px auto;text-align:center;padding:35px;background:white;border:1px solid var(--line);border-radius:12px}.receiptmark{width:56px;height:56px;display:grid;place-items:center;margin:auto;background:var(--pale);color:var(--accent);border-radius:50%;font-size:28px}.receipt dl{text-align:left;margin:24px auto;max-width:430px}.receipt dt{font-size:12px;color:var(--muted);margin-top:12px}.receipt dd{margin:0;font-weight:600}.nextlink{display:inline-block;text-decoration:none}.tz select{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;background:white;color:var(--ink)}.tz button{margin-top:8px}.timedate{display:block;font-size:11px;font-weight:400}.stats{display:flex;gap:20px;flex-wrap:wrap;margin:16px 0}.stat{padding:10px 16px;border:1px solid var(--line);border-radius:8px}.stat strong{display:block;font-size:24px}.back{display:inline-block;margin-bottom:18px}.steps{font-size:12px;color:var(--muted);margin-bottom:16px}.admin h2{margin-bottom:8px}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 3.0</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><a href="?view=admin">Gestión de agenda</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
-<p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; perfiles ficticios, sin pagos ni citas reales. Calendly sigue activo.</p>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 4.0</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
 <?php if(!$ready):?><div class="login"><p>Vista privada no disponible.</p></div>
@@ -183,9 +210,16 @@ $selected=tmiPreviewQuery('start');$picked=null;foreach($available as $slot)if((
 $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'?['view'=>'admin']:[],$p)));
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
-<?php if($receipt!==null):
+<?php if($view==='book'&&$step==='payment'):?>
+<section class="receipt"><h1>Pago de la reserva de prueba</h1>
+<?php if($pending&&in_array($pending['kind'],['hold','paid'],true)):?>
+<p><?=tmiPreviewH(SERVICES[$pending['service']][0])?> · <?=tmiPreviewH(tmiPreviewLocal($pending['start'],$zone,'d/m/Y H:i'))?> (<?=tmiPreviewH(TMI_ZONES[$zone])?>)</p><h2>1,00 € · Sandbox</h2>
+<p class="fine"><?=$pending['kind']==='paid'?'Pago verificado.':(!empty($pending['capture_started'])?'Captura en revisión; el horario no se libera automáticamente.':'Horario retenido hasta '.date('H:i',$pending['expires']).' (Madrid).')?></p>
+<form class="confirm" method="post" action="?step=payment"><input type="hidden" name="csrf" value="<?=$csrf?>"><?php if($pending['kind']==='hold'&&empty($pending['capture_started'])):?><button class="secondary" name="action" value="pay_continue">Continuar en PayPal Sandbox</button><?php endif;?><button class="primary" name="action" value="pay_verify">Verificar y capturar pago de prueba</button><?php if($pending['kind']==='hold'&&empty($pending['capture_started'])):?><button class="secondary" name="action" value="pay_cancel">Cancelar retención de prueba</button><?php endif;?></form>
+<?php else:?><p>No hay una retención activa en esta sesión. El horario puede haberse liberado.</p><a class="primary nextlink" href="<?=PREVIEW_URL?>">Volver a la agenda</a><?php endif;?></section>
+<?php elseif($receipt!==null):
 $rp=TMI_DEMO_CONTACTS[$receipt['profile']??'']??['Consultante de prueba','—','—'];
-?><section class="receipt"><div class="receiptmark" aria-hidden="true">✓</div><h1>Reserva de prueba confirmada</h1><p>Tu encuentro ha sido guardado en la agenda simulada.</p><dl><dt>Servicio</dt><dd><?=tmiPreviewH(SERVICES[$receipt['service']][0]??'Servicio')?></dd><dt>Fecha y hora local</dt><dd><?=tmiPreviewH(tmiPreviewLocal($receipt['start'],$zone,'d/m/Y H:i'))?> – <?=tmiPreviewH(tmiPreviewLocal($receipt['end'],$zone,'H:i'))?> (<?=tmiPreviewH(TMI_ZONES[$zone])?>)</dd><dt>Consultante ficticio</dt><dd><?=tmiPreviewH($rp[0])?></dd><dt>Referencia</dt><dd><?=tmiPreviewH(strtoupper(substr($receipt['id'],0,12)))?></dd><dt>Estado</dt><dd>Simulación · sin cobro ni correo enviado</dd></dl><a class="primary nextlink" href="<?=PREVIEW_URL?>">Nueva reserva de prueba</a></section>
+?><section class="receipt"><div class="receiptmark" aria-hidden="true">✓</div><h1>Reserva de prueba confirmada</h1><p>Tu encuentro ha sido guardado en la agenda simulada.</p><dl><dt>Servicio</dt><dd><?=tmiPreviewH(SERVICES[$receipt['service']][0]??'Servicio')?></dd><dt>Fecha y hora local</dt><dd><?=tmiPreviewH(tmiPreviewLocal($receipt['start'],$zone,'d/m/Y H:i'))?> – <?=tmiPreviewH(tmiPreviewLocal($receipt['end'],$zone,'H:i'))?> (<?=tmiPreviewH(TMI_ZONES[$zone])?>)</dd><dt>Consultante ficticio</dt><dd><?=tmiPreviewH($rp[0])?></dd><dt>Referencia</dt><dd><?=tmiPreviewH(strtoupper(substr($receipt['id'],0,12)))?></dd><dt>Estado</dt><dd><?=$receipt['kind']==='paid'?'PayPal Sandbox: captura de 1,00 EUR verificada · sin correo enviado':'Simulación anterior · sin cobro ni correo enviado'?></dd></dl><a class="primary nextlink" href="<?=PREVIEW_URL?>">Nueva reserva de prueba</a></section>
 <?php else:?>
 <div class="shell"><aside class="details"><img class="logo" src="/assets/umbral-emblema.webp" alt="Tu Mago Interior"><div class="host">Tu Mago Interior</div><h1><?=tmiPreviewH(SERVICES[$service][0])?></h1>
 <div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><?=SERVICES[$service][1]?> min</div>
@@ -194,9 +228,9 @@ $rp=TMI_DEMO_CONTACTS[$receipt['profile']??'']??['Consultante de prueba','—','
 <section class="booking">
 <?php if($view==='book'&&$step==='details'&&$picked!==null):
 $profile=tmiPreviewQuery('profile');if(!isset(TMI_DEMO_CONTACTS[$profile]))$profile='demo1';$contact=TMI_DEMO_CONTACTS[$profile];
-?><a class="back" href="<?=$link(['date'=>$date,'service'=>$service])?>">‹ Cambiar fecha y hora</a><div class="steps">1. Fecha y hora · 2. Datos de prueba · 3. Confirmación</div><h2>Introduce tus datos</h2><p><?=tmiPreviewH(tmiPreviewLocal($picked['start'],$zone,'d/m/Y H:i'))?> – <?=tmiPreviewH(tmiPreviewLocal($picked['end'],$zone,'H:i'))?> · <?=tmiPreviewH(TMI_ZONES[$zone])?></p><p class="fine">En esta versión solo se admiten perfiles ficticios predefinidos. No se solicita información personal real.</p>
+?><a class="back" href="<?=$link(['date'=>$date,'service'=>$service])?>">‹ Cambiar fecha y hora</a><div class="steps">1. Fecha y hora · 2. Datos de prueba · 3. Pago Sandbox · 4. Confirmación</div><h2>Introduce tus datos</h2><p><?=tmiPreviewH(tmiPreviewLocal($picked['start'],$zone,'d/m/Y H:i'))?> – <?=tmiPreviewH(tmiPreviewLocal($picked['end'],$zone,'H:i'))?> · <?=tmiPreviewH(TMI_ZONES[$zone])?></p><p class="fine">En esta versión solo se admiten perfiles ficticios predefinidos. No se solicita información personal real.</p>
 <form method="get"><input type="hidden" name="date" value="<?=tmiPreviewH($date)?>"><input type="hidden" name="service" value="<?=tmiPreviewH($service)?>"><input type="hidden" name="start" value="<?=$picked['start']?>"><input type="hidden" name="step" value="details"><label class="formlabel" for="profile">Perfil de prueba</label><select class="field" id="profile" name="profile"><?php foreach(TMI_DEMO_CONTACTS as $pid=>$p):?><option value="<?=$pid?>" <?=$pid===$profile?'selected':''?>><?=tmiPreviewH($p[0])?></option><?php endforeach;?></select><button class="secondary">Cambiar perfil</button></form><div class="profilecard"><p class="fine">Nombre</p><p><?=tmiPreviewH($contact[0])?></p><p class="fine">Correo electrónico</p><p><?=tmiPreviewH($contact[1])?></p><p class="fine">Teléfono ficticio</p><p><?=tmiPreviewH($contact[2])?></p></div>
-<form method="post" action="<?=$link(['date'=>$date,'service'=>$service,'start'=>$picked['start'],'step'=>'details','profile'=>$profile])?>"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="date" value="<?=tmiPreviewH($date)?>"><input type="hidden" name="service" value="<?=tmiPreviewH($service)?>"><input type="hidden" name="start" value="<?=$picked['start']?>"><input type="hidden" name="profile" value="<?=tmiPreviewH($profile)?>"><label class="consent"><input type="checkbox" name="consent" value="1" required> Entiendo que esta es una simulación sin pago, correo ni cita real.</label><button class="primary" name="action" value="demo">Confirmar reserva simulada</button></form>
+<form method="post" action="<?=$link(['date'=>$date,'service'=>$service,'start'=>$picked['start'],'step'=>'details','profile'=>$profile])?>"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="date" value="<?=tmiPreviewH($date)?>"><input type="hidden" name="service" value="<?=tmiPreviewH($service)?>"><input type="hidden" name="start" value="<?=$picked['start']?>"><input type="hidden" name="profile" value="<?=tmiPreviewH($profile)?>"><label class="consent"><input type="checkbox" name="consent" value="1" required> Entiendo que esta es una simulación de 1,00 EUR en PayPal Sandbox, sin dinero, correo ni cita real.</label><button class="primary" name="action" value="demo">Continuar a PayPal Sandbox · 1,00 €</button></form>
 <?php else:?>
 <h2><?=$view==='admin'?'Bloquear un horario':'Selecciona una fecha y hora'?></h2><div class="bookinggrid"><div>
 <div class="monthbar"><strong><?=tmiPreviewH(ucfirst($label))?></strong><div class="arrows"><?php if($previous>=substr($min,0,7)):?><a class="arrow" aria-label="Mes anterior" href="<?=$nav($previous)?>">‹</a><?php else:?><span class="arrow disabled" aria-hidden="true">‹</span><?php endif;?><?php if($next<=substr($max,0,7)):?><a class="arrow" aria-label="Mes siguiente" href="<?=$nav($next)?>">›</a><?php else:?><span class="arrow disabled" aria-hidden="true">›</span><?php endif;?></div></div>
@@ -207,5 +241,5 @@ $profile=tmiPreviewQuery('profile');if(!isset(TMI_DEMO_CONTACTS[$profile]))$prof
 <?php endfor;?></div><div class="tz"><strong>Zona horaria</strong><form method="get" id="tz-form" data-auto="<?=$zoneSet?'0':'1'?>"><input type="hidden" name="date" value="<?=tmiPreviewH($date)?>"><input type="hidden" name="service" value="<?=tmiPreviewH($service)?>"><input type="hidden" name="month" value="<?=tmiPreviewH($month)?>"><?php if($view==='admin'):?><input type="hidden" name="view" value="admin"><?php endif;?><label class="fine" for="tz">Mostrar horas en</label><select id="tz" name="tz"><?php foreach(TMI_ZONES as $z=>$name):?><option value="<?=tmiPreviewH($z)?>" <?=$z===$zone?'selected':''?>><?=tmiPreviewH($name.' · '.tmiPreviewLocal(strtotime($date.' 12:00'),$z,'P'))?></option><?php endforeach;?></select><button class="secondary">Aplicar</button></form><p class="fine">El calendario muestra las fechas en Madrid; si cambia el día en tu zona, se indica junto a la hora.</p></div></div>
 <div><h3><?=tmiPreviewH(ucfirst($weekdays[(int)date('N',strtotime($date))-1]).', '.date('j',strtotime($date)).' de '.$months[(int)date('n',strtotime($date))-1])?></h3>
 <?php if(!$storageOK):?><p class="fine">Almacenamiento no disponible.</p><?php elseif(!$available):?><p class="fine">No hay horarios disponibles para esta fecha. Selecciona otro día.</p><?php else:?><div class="times"><?php foreach($available as $slot):?><a class="time <?=$picked!==null&&$picked['start']===$slot['start']?'selected':''?>" href="<?=$link(['date'=>$date,'service'=>$service,'month'=>substr($date,0,7),'start'=>$slot['start']])?>"><?=tmiPreviewH(tmiPreviewLocal($slot['start'],$zone))?><?php if(tmiPreviewLocal($slot['start'],$zone,'Y-m-d')!==$date):?><small class="timedate"><?=tmiPreviewH(tmiPreviewLocal($slot['start'],$zone,'d/m'))?></small><?php endif;?></a><?php if($picked!==null&&$picked['start']===$slot['start']):?><div class="confirm"><p><?=tmiPreviewH(tmiPreviewLocal($picked['start'],$zone))?> – <?=tmiPreviewH(tmiPreviewLocal($picked['end'],$zone))?> · <?=tmiPreviewH(TMI_ZONES[$zone])?></p><?php if($view==='admin'):?><form method="post" action="<?=$link(['date'=>$date,'service'=>$service])?>"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="date" value="<?=tmiPreviewH($date)?>"><input type="hidden" name="service" value="<?=tmiPreviewH($service)?>"><input type="hidden" name="start" value="<?=$picked['start']?>"><button class="primary" name="action" value="block">Bloquear horario</button></form><?php else:?><a class="primary nextlink" href="<?=$link(['date'=>$date,'service'=>$service,'start'=>$picked['start'],'step'=>'details'])?>">Siguiente</a><?php endif;?></div><?php endif;?><?php endforeach;?></div><?php endif;?></div></div><?php endif;?></section></div>
-<?php if($view==='admin'):?><section class="admin"><h2>Gestión de reservas de prueba</h2><div class="stats"><div class="stat"><strong><?=count(array_filter($state,fn($r)=>$r['kind']==='demo'))?></strong>Reservas simuladas</div><div class="stat"><strong><?=count(array_filter($state,fn($r)=>$r['kind']==='block'))?></strong>Bloqueos</div></div><p class="fine">Las reservas simuladas y bloqueos se comparten entre todos los servicios.</p><?php if(!$state):?><p class="fine">Aún no hay registros simulados.</p><?php endif;?><?php foreach($state as $r):?><div class="entry"><div><strong><?=tmiPreviewH($r['kind']==='block'?'Bloqueo':'Reserva simulada')?></strong> · <?=tmiPreviewH(SERVICES[$r['service']][0]??'Servicio')?><div class="fine"><?=date('d/m/Y H:i',$r['start'])?> – <?=date('H:i',$r['end'])?> · Madrid</div><?php if(isset(TMI_DEMO_CONTACTS[$r['profile']??''])):?><div class="fine"><?=tmiPreviewH(TMI_DEMO_CONTACTS[$r['profile']][0])?></div><?php endif;?></div><form method="post" action="<?=$link(['date'=>$date,'service'=>$service])?>"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($r['id'])?>"><button class="secondary" name="action" value="remove">Liberar horario</button></form></div><?php endforeach;?></section><?php endif;?>
+<?php if($view==='admin'):?><section class="admin"><h2>Gestión de reservas de prueba</h2><div class="stats"><div class="stat"><strong><?=count(array_filter($state,fn($r)=>in_array($r['kind'],['demo','paid'],true)))?></strong>Reservas simuladas</div><div class="stat"><strong><?=count(array_filter($state,fn($r)=>$r['kind']==='block'))?></strong>Bloqueos</div></div><p class="fine">Las reservas simuladas y bloqueos se comparten entre todos los servicios.</p><?php if(!$state):?><p class="fine">Aún no hay registros simulados.</p><?php endif;?><?php foreach($state as $r):?><div class="entry"><div><strong><?=tmiPreviewH(match($r['kind']){'block'=>'Bloqueo','hold'=>!empty($r['capture_started'])?'Captura en revisión':'Pago pendiente','paid'=>'Pago Sandbox verificado',default=>'Reserva simulada anterior'})?></strong> · <?=tmiPreviewH(SERVICES[$r['service']][0]??'Servicio')?><div class="fine"><?=date('d/m/Y H:i',$r['start'])?> – <?=date('H:i',$r['end'])?> · Madrid</div><?php if(isset(TMI_DEMO_CONTACTS[$r['profile']??''])):?><div class="fine"><?=tmiPreviewH(TMI_DEMO_CONTACTS[$r['profile']][0])?></div><?php endif;?></div><form method="post" action="<?=$link(['date'=>$date,'service'=>$service])?>"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($r['id'])?>"><?php if($r['kind']==='paid'||($r['kind']==='hold'&&!empty($r['capture_started']))):?><span class="fine">Registro protegido</span><?php else:?><button class="secondary" name="action" value="remove">Liberar horario</button><?php endif;?></form></div><?php endforeach;?></section><?php endif;?>
 <?php endif;endif;?><p class="footer"><a href="/#reservar">Volver a las reservas actuales</a></p></main></body></html>
