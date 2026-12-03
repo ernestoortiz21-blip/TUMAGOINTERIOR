@@ -14,6 +14,7 @@ const PREVIEW_URL='/agenda-privada/';
 const TMI_ZONES=['Europe/Madrid'=>'España peninsular','Atlantic/Canary'=>'Islas Canarias','America/Bogota'=>'Colombia','America/Lima'=>'Perú','America/Mexico_City'=>'México (Ciudad de México)','America/Santiago'=>'Chile (Santiago)','America/Argentina/Buenos_Aires'=>'Argentina','America/Caracas'=>'Venezuela','America/Guayaquil'=>'Ecuador continental','America/New_York'=>'Estados Unidos (Este)','America/Los_Angeles'=>'Estados Unidos (Pacífico)','UTC'=>'UTC'];
 const TMI_DEMO_CONTACTS=['demo1'=>['Consultante de prueba 1','consultante1@example.invalid','000 000 001'],'demo2'=>['Consultante de prueba 2','consultante2@example.invalid','000 000 002']];
 const SERVICES=['tarot'=>['Tarot evolutivo',90], 'registros'=>['Registros akáshicos',90], 'umbral'=>['El Umbral de un Nuevo Ciclo',60]];
+const TMI_SERVICE_PRICES_CENTS=['tarot'=>3000,'registros'=>6500,'umbral'=>6000];
 require_once __DIR__.'/sandbox-payment.php';
 require_once __DIR__.'/google-calendar.php';
 require_once __DIR__.'/confirmation.php';
@@ -336,7 +337,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 9.0</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 9.0.1</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -354,7 +355,7 @@ $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
 <?php if($view==='book'&&$step==='consultantes'):?>
-<section class="admin"><h2>Ficha del consultante · Vista previa 9.0</h2><div class="notice"><strong>Entorno privado de pruebas</strong><p>Utiliza exclusivamente datos ficticios. Esta pantalla valida el formulario sin guardar datos personales, crear citas, iniciar pagos ni enviar correos. La política de privacidad definitiva debe aprobarse antes de publicar.</p></div>
+<section class="admin"><h2>Ficha del consultante · Vista previa 9.0.1</h2><div class="notice"><strong>Entorno privado de pruebas</strong><p>Utiliza exclusivamente datos ficticios. Esta pantalla valida el formulario sin guardar datos personales, crear citas, iniciar pagos ni enviar correos. La política de privacidad definitiva debe aprobarse antes de publicar.</p></div>
 <form method="post" action="?step=consultantes"><input type="hidden" name="csrf" value="<?=$csrf?>">
 <label class="formlabel" for="cn">Nombre y apellidos</label><input class="field" id="cn" name="name" maxlength="160" required placeholder="Consultante de prueba">
 <label class="formlabel" for="cb">Fecha de nacimiento</label><input class="field" id="cb" name="birth" type="date" min="1900-01-01" max="<?=date('Y-m-d')?>" required>
@@ -362,7 +363,7 @@ $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($
 <label class="formlabel" for="cp">WhatsApp con prefijo internacional</label><input class="field" id="cp" name="phone" type="tel" maxlength="30" required placeholder="+00 000 000 000">
 <label class="formlabel" for="cc">País</label><input class="field" id="cc" name="country" maxlength="80" required>
 <label class="formlabel" for="cz">Zona horaria</label><select class="field" id="cz" name="consultant_zone"><?php foreach(TMI_ZONES as $z=>$name):?><option value="<?=tmiPreviewH($z)?>" <?=$z===$zone?'selected':''?>><?=tmiPreviewH($name)?></option><?php endforeach;?></select>
-<label class="formlabel" for="cs">Servicio</label><select class="field" id="cs" name="consultant_service"><?php foreach(SERVICES as $k=>$v):?><option value="<?=tmiPreviewH($k)?>"><?=tmiPreviewH($v[0])?> · <?=$v[1]?> min</option><?php endforeach;?></select>
+<label class="formlabel" for="cs">Servicio</label><select class="field" id="cs" name="consultant_service"><?php foreach(SERVICES as $k=>$v):?><option value="<?=tmiPreviewH($k)?>"><?=tmiPreviewH($v[0])?> · <?=$v[1]?> min · <?=number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.')?> €</option><?php endforeach;?></select>
 <p class="fine">El motivo de consulta se recogerá posteriormente en un espacio privado, si resulta necesario. No introduzcas información sensible en esta prueba.</p>
 <label class="consent"><input type="checkbox" name="consent" value="1" required> Confirmo que los datos son ficticios y que esta prueba no crea una cita real.</label>
 <button class="primary" name="action" value="consultant_preview">Validar formulario de prueba</button></form>
