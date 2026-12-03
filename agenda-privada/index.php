@@ -269,6 +269,26 @@ try{
             tmiLiveReturnExecute($binding,tmiPreviewInput('token'));
             tmiPreviewRedirect('','','book','live-return');
         }
+        if($action==='release_preflight'){
+            $step='release-check';
+            if(time()<($_SESSION['release_preflight_next']??0))throw new DomainException('Espera antes de repetir la comprobación.');
+            $_SESSION['release_preflight_next']=time()+60;
+            $out=[];
+            $probes=[
+                'PayPal autenticación'=>fn()=>tmiLivePaypalCheck(),
+                'Google eventos'=>fn()=>tmiLiveCalendarDiagnose(),
+                'Google disponibilidad'=>fn()=>tmiLiveRequireGoogleBusy(strtotime('tomorrow'),strtotime('+2 days midnight')),
+                'SMTP 465'=>function(){if(!str_contains(tmiConfirmationSmtpDiagnose(),'465: Conexión y NOOP aceptados'))throw new DomainException('SMTP no confirmado.');},
+                'Contrato'=>function(){$l=tmiLiveLegalConfig();if($l['approved']!==true||!in_array($l['tax_status'],['included','exempt'],true))throw new DomainException('Configuración pendiente.');tmiLiveContractSnapshot($l);},
+                'Flujo simulado'=>fn()=>tmiLiveFlowSelfTest(),
+                'Notificaciones'=>fn()=>tmiLiveNotificationSelfTest(),
+                'Retorno'=>fn()=>tmiLiveReturnSelfTest(),
+                'Registro'=>fn()=>tmiLiveLedgerStore(fn(array &$rows)=>count($rows))
+            ];
+            foreach($probes as $label=>$probe){try{$probe();$out[$label]=true;}catch(Throwable $e){$out[$label]=false;}}
+            $_SESSION['release_preflight_result']=['at'=>time(),'checks'=>$out];
+            tmiPreviewRedirect('','','book','release-check');
+        }
         if($action==='live_return_test'){
             $step='paypal-live';$n=tmiLiveReturnSelfTest();
             $_SESSION['flash']='Retorno PayPal Live: '.$n.' casos superados. Sin cobros ni registros reales.';
@@ -552,7 +572,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.10</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.11</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -605,6 +625,8 @@ $checks['Condiciones legales aprobadas para producción']=defined('TMI_LIVE_LEGA
 $checks['Piloto privado autorizado']=defined('TMI_LIVE_RELEASE_APPROVED')&&TMI_LIVE_RELEASE_APPROVED===true;
 $checks['Publicación pública autorizada']=false;
 foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?>
+<form method="post" action="?step=release-check"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="release_preflight">Ejecutar comprobación integral sin cobros</button></form>
+<?php $pf=$_SESSION['release_preflight_result']??null;if(is_array($pf)):?><h3>Última comprobación integral</h3><p><?=tmiPreviewH(date('d/m/Y H:i',$pf['at']))?> · Madrid</p><?php foreach($pf['checks'] as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?><p>No se han creado órdenes ni eventos, ni se han enviado correos. SMTP comprueba conexión, no entrega.</p><?php endif;?>
 <?php foreach($diagnostics as $message):?><p class="notice"><?=tmiPreviewH($message)?></p><?php endforeach;?><p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
 <?php elseif($view==='book'&&$step==='live-return'):?>
 <section class="receipt"><h2>Estado de tu reserva</h2><?php
