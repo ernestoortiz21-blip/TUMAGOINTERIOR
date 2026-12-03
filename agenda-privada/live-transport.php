@@ -58,7 +58,8 @@ function tmiLiveTransportPost(array $r,string $operation):array{
     return $request($spec['path'],['Authorization: Bearer '.$token,'Content-Type: application/json','PayPal-Request-Id: '.$spec['request_id'],'Prefer: return=representation'],$spec['body']);
 }
 function tmiLiveTransportGet(string $order):array{
-    $cfg=tmiLiveTransportConfig();tmiLiveTransportPermit($cfg);
+    // Read-only reconciliation remains available when new payments are disabled.
+    $cfg=tmiLiveTransportConfig();
     if(!preg_match('/^[A-Z0-9]{8,40}$/D',$order))throw new DomainException('Orden incorrecta.');
     $request=function(string $path,array $opts):array{
         $ch=curl_init('https://api-m.paypal.com'.$path);
