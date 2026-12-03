@@ -1,0 +1,2 @@
+// Use only time zones offered by the server, once per authenticated session.
+document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('tz-form');const s=document.getElementById('tz');if(!f||!s||f.dataset.auto!=='1')return;try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;const match=Array.from(s.options).find(o=>o.value===z);if(match&&z!==s.value){s.value=z;f.requestSubmit();}}catch(e){/* Manual selector remains available. */}});
