@@ -21,22 +21,41 @@ function tmiConfirmationHtml(array $r,string $zone='Europe/Madrid'):string{
  $meet=is_string($r['meet']??null)&&tmiGoogleMeetValid($r['meet'])?'<p style="margin:24px 0"><a style="display:inline-block;background:#c4a265;color:#141210;text-decoration:none;padding:12px 20px;border-radius:6px" href="'.$h($r['meet']).'">Acceder a Google Meet de prueba</a></p>':'<p>Enlace de Meet pendiente.</p>';
  return '<div style="font-family:Arial,sans-serif;color:#29232a;background:#ffffff;padding:16px"><div style="max-width:600px;margin:auto;background:#fff;border:1px solid #c4a265;border-radius:10px;overflow:hidden"><div style="padding:24px;text-align:center;background:#ffffff;color:#49334e;border-bottom:1px solid #e7d9be"><div style="font-size:12px;letter-spacing:2px;color:#80602d">TU MAGO INTERIOR</div><div style="font-family:Georgia,serif;font-size:26px;margin-top:8px">Tu encuentro está confirmado</div></div><div style="padding:26px;line-height:1.6"><p style="color:#49334e;font-size:12px;font-weight:bold">PRUEBA SANDBOX · SIN CITA REAL</p><p>Hola, '.$person.'.</p><p>Gracias por reservar este espacio de reflexión y autoconocimiento.</p><div style="background:#ffffff;border:1px solid #e7d9be;padding:16px;border-radius:7px"><strong>'.$service.'</strong><br>'.$date.'<br>Referencia: '.$ref.'<br>Pago ficticio: 1,00 EUR verificado</div>'.$meet.'<p>Reserva simulada. No se ha cobrado dinero real ni se ha invitado a ningún consultante.</p><p>Tu Mago Interior</p><hr style="border:0;border-top:1px solid #e7d9be"><p style="font-size:12px;color:#665d67">tumagointerior.es · Correo de prueba administrativo</p></div></div></div>';
 }
+// Separate private SMTP settings; never fall back to unauthenticated mail().
+function tmiConfirmationSmtpConfig():array{
+ $file=DIR_PRIVATE.'/smtp-agenda.json';
+ if(!tmiPreviewPrivateMode($file,0600))throw new DomainException('Falta smtp-agenda.json privado con permisos 600.');
+ $cfg=json_decode((string)file_get_contents($file),true,8,JSON_THROW_ON_ERROR);
+ if(!is_array($cfg)||($cfg['enabled']??false)!==true||($cfg['username']??null)!=='tumagointerior@tumagointerior.es'||!is_string($cfg['password']??null)||$cfg['password']===''||preg_match('/[\r\n\x00]/',$cfg['password']))throw new DomainException('Configuración SMTP incompleta o desactivada.');
+ if(!function_exists('curl_init')||!in_array('smtps',curl_version()['protocols']??[],true))throw new DomainException('El servidor PHP no admite SMTP seguro mediante cURL.');
+ return $cfg;
+}
+function tmiConfirmationSmtpSend(array $cfg,array $r,string $zone):bool{
+ $sender='tumagointerior@tumagointerior.es';$recipient='ernestoortiz21@gmail.com';
+ $subject='=?UTF-8?B?'.base64_encode('[PRUEBA SMTP] Tu encuentro está confirmado · Tu Mago Interior').'?=';
+ $headers=['Date: '.gmdate('D, d M Y H:i:s').' +0000','From: Tu Mago Interior <'.$sender.'>','To: <'.$recipient.'>','Reply-To: '.$sender,'Subject: '.$subject,'Message-ID: <sandbox-confirm-'.$r['id'].'@tumagointerior.es>','MIME-Version: 1.0','Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64'];
+ $payload=implode("\r\n",$headers)."\r\n\r\n".chunk_split(base64_encode(tmiConfirmationHtml($r,$zone)),76,"\r\n");
+ $offset=0;$ch=curl_init('smtps://smtp.hostinger.com:465');
+ if(!$ch)return false;
+ try{
+  if(!curl_setopt_array($ch,[CURLOPT_USERNAME=>$sender,CURLOPT_PASSWORD=>$cfg['password'],CURLOPT_MAIL_FROM=>'<'.$sender.'>',CURLOPT_MAIL_RCPT=>['<'.$recipient.'>'],CURLOPT_UPLOAD=>true,CURLOPT_READFUNCTION=>function($ch,$fd,$length)use($payload,&$offset){$part=substr($payload,$offset,$length);$offset+=strlen($part);return $part;},CURLOPT_INFILESIZE=>strlen($payload),CURLOPT_RETURNTRANSFER=>true,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>25,CURLOPT_FOLLOWLOCATION=>false]))return false;
+  $result=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
+  return $result!==false&&$status>=200&&$status<300;
+ }finally{curl_close($ch);}
+}
 function tmiConfirmationTestMail(array $r):void{
  if($r['kind']!=='paid'||!is_string($r['meet']??null)||!tmiGoogleMeetValid($r['meet']))throw new DomainException('Primero genera el enlace de Google Meet.');
- $id=$r['id'];
- // Mark before sending; do not retry an uncertain mail operation automatically.
+ $cfg=tmiConfirmationSmtpConfig();$id=$r['id'];
+ // Mark before transport: an uncertain delivery is not automatically repeated.
  $fresh=tmiPreviewStore(function(array &$rows)use($id){
   foreach($rows as &$row)if($row['id']===$id&&$row['kind']==='paid'){
-   if(!empty($row['mail_test']))throw new DomainException('Ya hay un intento de correo registrado para esta reserva.');
+   if(!empty($row['smtp_test']))throw new DomainException('Ya hay un intento SMTP para esta reserva. Comprueba el buzón antes de repetir.');
    if(!is_string($row['meet']??null)||!tmiGoogleMeetValid($row['meet']))throw new DomainException('Meet no disponible.');
-   $row['mail_test']='attempted';$row['mail_test_at']=time();return $row;
+   $row['smtp_test']='attempted';$row['smtp_test_at']=time();return $row;
   }throw new DomainException('Reserva no encontrada.');
  });
- $subject='=?UTF-8?B?'.base64_encode('[PRUEBA] Tu encuentro está confirmado · Tu Mago Interior').'?=';
- $headers=['From'=>'Tu Mago Interior <tumagointerior@tumagointerior.es>','Reply-To'=>'tumagointerior@tumagointerior.es','MIME-Version'=>'1.0','Content-Type'=>'text/html; charset=UTF-8','Content-Transfer-Encoding'=>'base64'];
  $zone=$_SESSION['zone']??'Europe/Madrid';
- $html=tmiConfirmationHtml($fresh,is_string($zone)?$zone:'Europe/Madrid');
- try{$accepted=mail('ernestoortiz21@gmail.com',$subject,chunk_split(base64_encode($html)),$headers);}catch(Throwable $e){$accepted=false;}
- if(!$accepted)throw new DomainException('El servidor no confirmó el envío. El intento queda registrado para revisión.');
- tmiPreviewStore(function(array &$rows)use($id){foreach($rows as &$row)if($row['id']===$id&&$row['kind']==='paid'){$row['mail_test']='accepted';return;}});
+ try{$accepted=tmiConfirmationSmtpSend($cfg,$fresh,is_string($zone)?$zone:'Europe/Madrid');}catch(Throwable $e){$accepted=false;}
+ if(!$accepted)throw new DomainException('SMTP no confirmó el envío. El intento queda registrado; revisa el buzón y la configuración sin repetir automáticamente.');
+ tmiPreviewStore(function(array &$rows)use($id){foreach($rows as &$row)if($row['id']===$id&&$row['kind']==='paid'){$row['smtp_test']='accepted';return;}});
 }
