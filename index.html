@@ -397,6 +397,14 @@ body{background:#fff;color:var(--light)}
 @media(min-width:1440px){.umbral-photo{width:min(78%,460px)}}
 @media(max-width:850px){.umbral-banner{min-height:420px}.umbral-copy{padding:30px 14px 30px 28px}.umbral-brand img{width:50px;height:50px}.umbral-info{font-size:.8rem}.umbral-photo{width:80%;margin:30px 0}}
 @media(max-width:650px){.umbral-banner{min-height:0;grid-template-columns:1fr;background-position:center}.umbral-copy{padding:8px 25px 34px}.umbral-photo{order:-1;width:min(76%,310px);min-height:0;aspect-ratio:1/1;max-height:none;margin:33px auto 13px;-webkit-mask-image:none;mask-image:none}.umbral-photo img{object-position:50% 69%}.umbral-photo::before{inset:-7px}.umbral-photo::after{top:-21px}.umbral-brand img{width:48px;height:48px}.umbral-title{font-size:clamp(2.4rem,9vw,3.3rem)}.umbral-info{font-size:.8rem}}
+
+/* Composición centrada dentro del ancho completo: márgenes laterales simétricos. */
+.umbral-banner{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:clamp(28px,5vw,76px);padding-inline:max(40px,calc((100% - 1080px)/2));box-sizing:border-box}
+.umbral-copy{padding:46px 0;min-width:0}
+.umbral-photo{width:min(calc(100% - 18px),430px);justify-self:end;margin:34px 9px 34px 0}
+@media(min-width:1440px){.umbral-photo{width:min(calc(100% - 18px),460px)}}
+@media(min-width:651px) and (max-width:850px){.umbral-banner{padding-inline:28px;column-gap:28px}.umbral-copy{padding:30px 0}.umbral-photo{width:min(calc(100% - 18px),360px);margin:30px 9px 30px 0}}
+@media(max-width:650px){.umbral-banner{grid-template-columns:minmax(0,1fr);padding-inline:0;column-gap:0}.umbral-copy{padding:8px 25px 34px}.umbral-photo{justify-self:center;width:min(76%,310px);margin:33px auto 13px}}
 </style>
 <link rel="stylesheet" href="https://assets.calendly.com/assets/external/widget.css">
 <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
