@@ -22,6 +22,11 @@ function tmiLiveCheckoutBegin(array $post,string $id):array{
     if(!defined('TMI_LIVE_LEGAL_VERSION'))throw new DomainException('Publicación legal pendiente.');
     $now=time();$f=tmiLiveFormValidate($post,$now,false);
     $r=tmiLiveCheckoutRecord($f,$id,$now);
+    // Preserve the actual contractual text at acceptance, independently of future edits.
+    $legal=tmiLiveLegalConfig();
+    if($legal['approved']!==true||$legal['terms_version']!==$f['policy_version'])throw new DomainException('Condiciones no aprobadas.');
+    $r['contract_snapshot']=tmiLiveContractSnapshot($legal);
+    $r['contract_hash']=hash('sha256',$r['contract_snapshot']);
     if(!in_array(['start'=>$r['start'],'end'=>$r['end']],tmiPreviewSlots(date('Y-m-d',$r['start']),SERVICES[$r['service']][1]),true))throw new DomainException('Horario no válido.');
     tmiLiveLedgerStore(function(array &$rows)use($r){
         $busy=tmiLiveRequireGoogleBusy($r['start'],$r['end']);
