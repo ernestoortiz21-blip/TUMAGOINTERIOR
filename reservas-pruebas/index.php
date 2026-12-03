@@ -83,6 +83,8 @@ try {
         default=>'R0'
     };
 }
+// Payment smoke test completed; keep endpoint closed until explicitly re-enabled in code.
+$ready=false; $notice='R8';
 if ($ready) {
     session_name('TMIRESERVAS_TEST');
     session_set_cookie_params(['lifetime'=>0,'path'=>'/reservas-pruebas/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
