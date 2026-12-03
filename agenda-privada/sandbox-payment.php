@@ -79,7 +79,7 @@ function tmiPayContinue(string $id):never{
 function tmiPayVerify(string $id):never{
  $r=tmiPreviewStore(fn(array &$rows)=>tmiPayFind($rows,$id));
  if(!$r||!in_array($r['kind'],['hold','paid'],true)||empty($r['order']))throw new DomainException('No hay una orden disponible.');
- if($r['kind']==='paid'){$_SESSION['receipt']=$id;unset($_SESSION['payment_id']);tmiPreviewRedirect(date('Y-m-d',$r['start']),$r['service'],'book','receipt');}
+ if($r['kind']==='paid'){tmiConfirmationSyncPaid($id);$_SESSION['receipt']=$id;unset($_SESSION['payment_id']);tmiPreviewRedirect(date('Y-m-d',$r['start']),$r['service'],'book','receipt');}
  if(tmiPayExpired($r))throw new DomainException('La retención ha caducado. No se realizará la captura.');
  try{$o=tmiPayGet($r['order']);$u=tmiPayUnit($o,$r);}catch(Throwable $e){throw new DomainException('No se pudo consultar la orden. Reintenta la verificación.');}
  if(!in_array($o['status']??'',['APPROVED','COMPLETED'],true))throw new DomainException('La orden todavía no está aprobada.');
@@ -109,5 +109,5 @@ function tmiPayVerify(string $id):never{
    });
   }catch(Throwable $e){throw new DomainException('Captura aún no verificada. El horario permanece bloqueado; vuelve a verificar. No inicies otro pago.');}
  }
- $_SESSION['receipt']=$id;unset($_SESSION['payment_id']);tmiPreviewRedirect(date('Y-m-d',$r['start']),$r['service'],'book','receipt');
+ tmiConfirmationSyncPaid($id);$_SESSION['receipt']=$id;unset($_SESSION['payment_id']);tmiPreviewRedirect(date('Y-m-d',$r['start']),$r['service'],'book','receipt');
 }
