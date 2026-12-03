@@ -61,6 +61,20 @@ function tmiLiveLegalConfig():array{
     if(!filter_var($v['email'],FILTER_VALIDATE_EMAIL)||!preg_match('/^[0-9]{5}$/D',$v['postal_code'])||!in_array($v['tax_status'],['pending','unknown','included','exempt'],true)||!is_bool($v['approved']??null))throw new DomainException('Formato legal incorrecto.');
     return $v;
 }
+function tmiLiveContractSnapshot(array $legal):string{
+    return implode("\n",[
+        'Tu Mago Interior — Condiciones de contratación, versión '.$legal['terms_version'],
+        'Prestador: '.$legal['holder'].' · NIF: '.$legal['nif'],
+        'Domicilio: '.$legal['address'].', '.$legal['postal_code'].' '.$legal['city'].', '.$legal['province'].', '.$legal['country'],
+        'Contacto: '.$legal['email'],
+        'Sesiones individuales online de acompañamiento espiritual y reflexión mediante Google Meet, sin garantía de resultados ni sustitución de asistencia profesional. Precios finales en EUR, impuestos incluidos cuando procedan.',
+        'Reprogramación: solicita el cambio al menos 48 horas antes de la cita. Fuera de plazo no se garantiza la reprogramación. Inasistencia sin devolución salvo obligación legal. Si el prestador cancela, nueva fecha o devolución íntegra.',
+        'Desistimiento: con carácter general, 14 días naturales desde la contratación. Comunica tu decisión inequívoca al correo indicado, con tu referencia de reserva. Si solicitas expresamente el inicio anticipado y desistes tras el inicio, podrá corresponder un importe proporcional al servicio efectivamente prestado en los supuestos legales. El derecho se pierde tras la ejecución íntegra cuando concurren los requisitos legales. Los derechos imperativos prevalecen.',
+        'Modelo facultativo de desistimiento: A la atención del prestador indicado: comunico que desisto del contrato de prestación del servicio [servicio], contratado el [fecha]. Nombre, domicilio, fecha y referencia de reserva. Firma únicamente si se presenta en papel.',
+        'Privacidad: los datos de reserva y contacto se tratan para gestionar la contratación, prestación, pagos y comunicaciones operativas, y para cumplir obligaciones legales. Proveedores previstos: Hostinger, PayPal y Google Calendar/Meet. Puedes ejercer acceso, rectificación, supresión, limitación, oposición y portabilidad mediante el correo indicado y reclamar ante la AEPD. No se autoriza publicidad, grabación ni transcripción mediante la reserva.',
+        'La revisión de conservación, transferencias y garantías de proveedores sigue pendiente; este texto no habilita la publicación.'
+    ]);
+}
 // Production credential check only. No order creation, capture or live booking route.
 function tmiLivePaypalCheck():string{
     $file=DIR_PRIVATE.'/paypal-live.json';
@@ -538,7 +552,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.8</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.9</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
