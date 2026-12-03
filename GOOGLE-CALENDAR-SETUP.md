@@ -1,0 +1,7 @@
+# Google Calendar — pruebas 5.0
+1. Google Cloud: crear proyecto propio, habilitar Google Calendar API. Configurar Google Auth Platform (branding, audiencia externa en pruebas, usuario de prueba de la cuenta del propietario, acceso a datos: https://www.googleapis.com/auth/calendar.app.created).
+2. Crear cliente OAuth tipo aplicación web, URI de redirección autorizada exacta https://tumagointerior.es/agenda-privada/?step=google . Descargar JSON, renombrar google-oauth.json, subir fuera de public_html a .tmi-reservas, permisos 600. No compartir secretos.
+3. Agenda privada > Google Calendar > Preparar autorización > Autorizar Google Calendar. Luego Crear calendario secundario de pruebas. El estado/refresh token se guarda exclusivamente fuera de public_html. El OAuth externo en Testing puede caducar; no es configuración de producción.
+4. Seleccionar reserva pagada Sandbox y Sincronizar prueba. Evento transparente privado, sin invitados ni recordatorios; ID determinista evita duplicar. Si Meet sigue pendiente, Actualizar estado de Meet. No se modifica calendario principal ni Calendly.
+5. Si creación de calendario falla de manera incierta, se conserva marcador; revisar consola y calendario antes de cualquier intervención. No borrar estado sin comprobar.
+Pendiente: verificación real en Hostinger, disponibilidad freebusy del calendario real, sincronización automática después de captura y reintentos durables, gestión de revocación/reautorización, configuración producción, emails y recordatorios.
