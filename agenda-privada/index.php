@@ -29,6 +29,7 @@ require_once __DIR__.'/live-calendar.php';
 require_once __DIR__.'/live-mail-queue.php';
 require_once __DIR__.'/live-appointments.php';
 require_once __DIR__.'/live-form.php';
+require_once __DIR__.'/live-countries.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -215,16 +216,24 @@ try{
             $_SESSION['flash']='Formulario Live: '.$n.' casos superados. Sin datos persistentes ni cobros.';
             tmiPreviewRedirect('','','book','paypal-live');
         }
-        if($action==='live_form_preview'){
+        if(in_array($action,['live_form_preview','live_form_slots'],true)){
             $step='live-form';
+            $draft=[];foreach(['name','birth','email','phone','country','zone','start','terms','early_service'] as $k)$draft[$k]=substr(tmiPreviewInput($k),0,254);
+            $svc=tmiPreviewInput('service');$d=tmiPreviewInput('date');
+            if(!isset(SERVICES[$svc]))throw new DomainException('Selecciona el servicio antes de continuar.');
+            $service=$svc;if(tmiPreviewValidDate($d))$date=$d;
+            $_SESSION['live_form_draft']=['data'=>$draft,'service'=>$service,'date'=>$date,'expires'=>time()+1800];
+            if($action==='live_form_slots')tmiPreviewRedirect($date,$service,'book','live-form');
             $f=tmiLiveFormValidate($_POST,time());
             $slots=tmiPreviewSlots(date('Y-m-d',$f['start']),SERVICES[$f['service']][1]);
             if(!in_array(['start'=>$f['start'],'end'=>$f['end']],$slots,true))throw new DomainException('Horario no válido para el servicio.');
             $busy=tmiLiveRequireGoogleBusy($f['start'],$f['end']);
             $rows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);
             if(!tmiLiveSlotFree($rows,$busy,$f['start'],$f['end'],time()))throw new DomainException('Horario no disponible.');
-            $_SESSION['flash']='Formulario ficticio validado: '.SERVICES[$f['service']][0].' · '.number_format($f['price_cents']/100,2,',','.').' EUR. Sin reserva ni cobro.';
-            tmiPreviewRedirect('','','book','live-form');
+            unset($_SESSION['live_form_draft']);
+            $_SESSION['live_form_success']=true;
+            $_SESSION['flash']='Formulario enviado correctamente.  '.SERVICES[$f['service']][0].' · '.number_format($f['price_cents']/100,2,',','.').' EUR. Sin reserva ni cobro.';
+            tmiPreviewRedirect($date,$service,'book','live-form');
         }
         if($action==='live_appointment_test'){
             $step='paypal-live';
@@ -475,7 +484,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.1</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -493,21 +502,32 @@ $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
 <?php if($view==='book'&&$step==='live-form'):?>
+<?php
+$lf=$_SESSION['live_form_draft']??[];
+if(($lf['expires']??0)<time()){unset($_SESSION['live_form_draft']);$lf=[];}
+$ld=($lf['service']??null)===$service?($lf['data']??[]):[];
+$lv=fn($k)=>tmiPreviewH((string)($ld[$k]??''));
+$sent=!empty($_SESSION['live_form_success']);unset($_SESSION['live_form_success']);
+?>
 <section class="admin"><h2>Reserva tu encuentro</h2><p class="notice">Vista privada de ensayo. Introduce exclusivamente datos ficticios y correo @example.invalid. No se realizará ningún pago.</p>
-<form method="get"><input type="hidden" name="step" value="live-form"><label class="formlabel">Servicio</label><select class="field" name="service"><?php foreach(SERVICES as $k=>$v):?><option value="<?=tmiPreviewH($k)?>" <?=$service===$k?'selected':''?>><?=tmiPreviewH($v[0])?> · <?=$v[1]?> min · <?=number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.')?> €</option><?php endforeach;?></select><label class="formlabel">Fecha (Madrid)</label><input class="field" type="date" name="date" value="<?=tmiPreviewH($date)?>" required><button class="secondary">Consultar horarios</button></form>
-<form method="post" action="?step=live-form"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="service" value="<?=tmiPreviewH($service)?>">
-<label class="formlabel">Horario (Madrid)</label><select class="field" name="start" required><option value="">Selecciona un horario</option><?php foreach(tmiPreviewSlots($date,SERVICES[$service][1]) as $sl):?><option value="<?=$sl['start']?>"><?=date('H:i',$sl['start'])?> – <?=date('H:i',$sl['end'])?></option><?php endforeach;?></select>
-<label class="formlabel">Nombre completo</label><input class="field" name="name" maxlength="160" required><p class="fine">Escribe todos tus nombres y apellidos, sin abreviaturas ni apodos.</p>
-<label class="formlabel">Fecha de nacimiento</label><input class="field" name="birth" type="date" required>
-<label class="formlabel">Correo electrónico</label><input class="field" name="email" type="email" placeholder="prueba@example.invalid" required>
-<label class="formlabel">WhatsApp con prefijo internacional</label><input class="field" name="phone" type="tel" required>
-<label class="formlabel">País</label><input class="field" name="country" required>
-<label class="formlabel">Zona horaria</label><select class="field" name="zone"><?php foreach(TMI_ZONES as $z=>$zn):?><option value="<?=tmiPreviewH($z)?>"><?=tmiPreviewH($zn)?></option><?php endforeach;?></select>
+<?php if($sent):?><div class="notice" role="status"><strong>✓ Formulario enviado correctamente</strong><p>Datos validados. Esta prueba no confirma una cita ni realiza un cobro.</p></div><?php else:?>
+<?php if(!isset(SERVICES[tmiPreviewQuery('service')])&&!isset(SERVICES[tmiPreviewInput('service')])):?><p>Selecciona primero el servicio desde la agenda.</p><a class="primary nextlink" href="<?=PREVIEW_URL?>">Elegir servicio</a><?php else:?>
+<p><strong><?=tmiPreviewH(SERVICES[$service][0])?></strong> · <?=SERVICES[$service][1]?> min · <?=number_format(TMI_SERVICE_PRICES_CENTS[$service]/100,2,',','.')?> €</p>
+<form method="post" action="?step=live-form&amp;service=<?=tmiPreviewH($service)?>&amp;date=<?=tmiPreviewH($date)?>"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="service" value="<?=tmiPreviewH($service)?>">
+<label class="formlabel">Fecha (Madrid)</label><input class="field" type="date" name="date" value="<?=tmiPreviewH($date)?>" required><button class="secondary" name="action" value="live_form_slots" formnovalidate>Consultar horarios</button>
+<label class="formlabel">Horario (Madrid)</label><select class="field" name="start" required><option value="">Selecciona un horario</option><?php foreach(tmiPreviewSlots($date,SERVICES[$service][1]) as $sl):?><option value="<?=$sl['start']?>" <?=((string)$sl['start']===($ld['start']??''))?'selected':''?>><?=date('H:i',$sl['start'])?> – <?=date('H:i',$sl['end'])?></option><?php endforeach;?></select>
+<label class="formlabel">Nombre completo</label><input class="field" name="name" maxlength="160" value="<?=$lv('name')?>" required><p class="fine">Escribe todos tus nombres y apellidos, sin abreviaturas ni apodos.</p>
+<label class="formlabel">Fecha de nacimiento</label><input class="field" name="birth" type="date" value="<?=$lv('birth')?>" required>
+<label class="formlabel">Correo electrónico</label><input class="field" name="email" type="email" value="<?=$lv('email')?>" placeholder="prueba@example.invalid" required>
+<label class="formlabel" for="live-country">País</label><select class="field" id="live-country" name="country" required><option value="">Selecciona tu país</option><?php foreach(tmiLiveCountries() as $country):?><option value="<?=tmiPreviewH($country['name'])?>" data-prefix="<?=tmiPreviewH($country['prefix'])?>" <?=($ld['country']??'')===$country['name']?'selected':''?>><?=tmiPreviewH($country['name'].' ('.$country['prefix'].')')?></option><?php endforeach;?></select>
+<label class="formlabel" for="live-phone">WhatsApp con prefijo internacional</label><input class="field" id="live-phone" name="phone" type="tel" value="<?=$lv('phone')?>" required>
+<label class="formlabel">Zona horaria</label><select class="field" name="zone"><?php foreach(TMI_ZONES as $z=>$zn):?><option value="<?=tmiPreviewH($z)?>" <?=($ld['zone']??'Europe/Madrid')===$z?'selected':''?>><?=tmiPreviewH($zn)?></option><?php endforeach;?></select>
 <p>Importe: <strong><?=number_format(TMI_SERVICE_PRICES_CENTS[$service]/100,2,',','.')?> €</strong> · Google Meet</p>
 <p><a href="?step=legal" target="_blank" rel="noopener">Consultar condiciones y privacidad (borrador)</a>. Reprogramación con al menos 48 horas; sin devolución por inasistencia salvo derechos legales.</p>
-<label class="consent"><input type="checkbox" name="terms" value="1" required> He leído las condiciones de contratación y la información de privacidad de esta prueba.</label>
-<label class="consent"><input type="checkbox" name="early_service" value="1"> Si mi sesión comienza dentro del plazo legal de desistimiento, solicito expresamente su inicio y conozco que perderé el derecho cuando se ejecute íntegramente conforme a la ley.</label>
-<button class="primary" name="action" value="live_form_preview">Validar reserva de prueba · sin pago</button></form></section>
+<label class="consent"><input type="checkbox" name="terms" value="1" <?=($ld['terms']??'')==='1'?'checked':''?> required> He leído las condiciones de contratación y la información de privacidad de esta prueba.</label>
+<label class="consent"><input type="checkbox" name="early_service" value="1" <?=($ld['early_service']??'')==='1'?'checked':''?>> Si mi sesión comienza dentro del plazo legal de desistimiento, solicito expresamente su inicio y conozco que perderé el derecho cuando se ejecute íntegramente conforme a la ley.</label>
+<button class="primary" name="action" value="live_form_preview">Validar reserva de prueba · sin pago</button></form><script src="/agenda-privada/live-form-ui.js" defer></script>
+<?php endif;endif;?></section>
 <?php elseif($view==='book'&&$step==='live-admin'):?>
 <section class="admin"><h2>Reservas de producción</h2><p class="fine">Registro Live independiente de Sandbox. Consulta privada de solo lectura; no modifica citas, pagos ni correos.</p>
 <?php
