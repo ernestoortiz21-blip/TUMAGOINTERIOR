@@ -4,3 +4,16 @@
 
 /* Formulario de suscripción por correo */
 .newsletter-form{display:grid;gap:12px;width:100%;max-width:480px}.newsletter-form>label:first-child{font-size:.8rem;color:var(--purple);font-weight:600}.newsletter-form input[type=email]{border:1px solid #b49a6480;background:#fff;color:var(--ink);font:inherit;padding:12px 14px;min-width:0;width:100%}.newsletter-consent{display:flex;align-items:flex-start;gap:9px;font-size:.76rem;line-height:1.55;color:var(--muted)}.newsletter-consent input{margin-top:4px;accent-color:#a17b36;flex:none}.newsletter-consent a{color:#805f2b;text-decoration:underline}.newsletter-trap{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.newsletter-form .btn:disabled{opacity:.55;cursor:not-allowed}.newsletter-form .btn{width:100%}.newsletter-form .subscribe-status{font-size:.8rem;min-height:0;margin:0}.subscribe-actions{width:100%}
+
+/* Confirmación visible y accesible de la solicitud. */
+.newsletter-feedback[hidden]{display:none}
+.newsletter-feedback{display:flex;align-items:flex-start;gap:12px;padding:17px 15px;border:1px solid #b49a6470;border-radius:4px;background:#fff;line-height:1.55;color:#49334e;width:100%;box-sizing:border-box}
+.newsletter-feedback-icon{display:grid;place-items:center;flex:0 0 29px;height:29px;border:1px solid currentColor;border-radius:50%;font-size:17px;font-weight:600;line-height:1}
+.newsletter-feedback strong{display:block;font-size:.95rem;margin-bottom:4px}
+.newsletter-feedback p{font-size:.82rem;margin:0;color:inherit}
+.newsletter-feedback[data-state="success"]{background:#f3f8f2;border-color:#acc3a6;color:#345a37}
+.newsletter-feedback[data-state="error"]{background:#fff8f4;border-color:#d8b8a7;color:#85462e}
+.newsletter-feedback[data-state="pending"]{background:#faf6ed;color:#795c31}
+.newsletter-feedback[data-state="pending"] .newsletter-feedback-icon{border-right-color:transparent;animation:newsletter-spin 1.2s linear infinite}
+@keyframes newsletter-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.newsletter-feedback-icon{animation:none!important}}
