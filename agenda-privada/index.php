@@ -130,7 +130,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -159,6 +159,14 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if($action==='consultant_preview'){
+            $step='consultantes';
+            $name=trim(tmiPreviewInput('name'));$birth=tmiPreviewInput('birth');$email=trim(tmiPreviewInput('email'));$phone=trim(tmiPreviewInput('phone'));$country=trim(tmiPreviewInput('country'));$tz=tmiPreviewInput('consultant_zone');$svc=tmiPreviewInput('consultant_service');
+            $dob=DateTimeImmutable::createFromFormat('!Y-m-d',$birth);
+            if(strlen($name)<3||strlen($name)>160||preg_match('/[\x00-\x1f]/',$name)||!$dob||$dob->format('Y-m-d')!==$birth||$birth>date('Y-m-d')||$birth<'1900-01-01'||strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL)||!preg_match('/@example\.(invalid|com)$/iD',$email)||!preg_match('/^[+0-9 ()-]{7,30}$/D',$phone)||strlen($country)<2||strlen($country)>80||!isset(TMI_ZONES[$tz],SERVICES[$svc])||tmiPreviewInput('consent')!=='1')throw new DomainException('Revisa los campos y utiliza exclusivamente datos ficticios con correo example.invalid o example.com.');
+            $_SESSION['flash']='Formulario validado correctamente. Los datos no se han guardado ni enviado. No se ha creado una reserva ni un pago.';
+            tmiPreviewRedirect('','','book','consultantes');
+        }
         if($action==='smtp_diagnose'){
             $step='google';
             if(time()<($_SESSION['smtp_diag_next']??0))throw new DomainException('Espera antes de repetir el diagnóstico.');
@@ -328,7 +336,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 8.3.3</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 9.0</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -345,7 +353,21 @@ $selected=tmiPreviewQuery('start');$picked=null;foreach($available as $slot)if((
 $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'?['view'=>'admin']:[],$p)));
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
-<?php if($view==='book'&&$step==='email'):?>
+<?php if($view==='book'&&$step==='consultantes'):?>
+<section class="admin"><h2>Ficha del consultante · Vista previa 9.0</h2><div class="notice"><strong>Entorno privado de pruebas</strong><p>Utiliza exclusivamente datos ficticios. Esta pantalla valida el formulario sin guardar datos personales, crear citas, iniciar pagos ni enviar correos. La política de privacidad definitiva debe aprobarse antes de publicar.</p></div>
+<form method="post" action="?step=consultantes"><input type="hidden" name="csrf" value="<?=$csrf?>">
+<label class="formlabel" for="cn">Nombre y apellidos</label><input class="field" id="cn" name="name" maxlength="160" required placeholder="Consultante de prueba">
+<label class="formlabel" for="cb">Fecha de nacimiento</label><input class="field" id="cb" name="birth" type="date" min="1900-01-01" max="<?=date('Y-m-d')?>" required>
+<label class="formlabel" for="ce">Correo electrónico ficticio</label><input class="field" id="ce" name="email" type="email" maxlength="254" required placeholder="consultante@example.invalid">
+<label class="formlabel" for="cp">WhatsApp con prefijo internacional</label><input class="field" id="cp" name="phone" type="tel" maxlength="30" required placeholder="+00 000 000 000">
+<label class="formlabel" for="cc">País</label><input class="field" id="cc" name="country" maxlength="80" required>
+<label class="formlabel" for="cz">Zona horaria</label><select class="field" id="cz" name="consultant_zone"><?php foreach(TMI_ZONES as $z=>$name):?><option value="<?=tmiPreviewH($z)?>" <?=$z===$zone?'selected':''?>><?=tmiPreviewH($name)?></option><?php endforeach;?></select>
+<label class="formlabel" for="cs">Servicio</label><select class="field" id="cs" name="consultant_service"><?php foreach(SERVICES as $k=>$v):?><option value="<?=tmiPreviewH($k)?>"><?=tmiPreviewH($v[0])?> · <?=$v[1]?> min</option><?php endforeach;?></select>
+<p class="fine">El motivo de consulta se recogerá posteriormente en un espacio privado, si resulta necesario. No introduzcas información sensible en esta prueba.</p>
+<label class="consent"><input type="checkbox" name="consent" value="1" required> Confirmo que los datos son ficticios y que esta prueba no crea una cita real.</label>
+<button class="primary" name="action" value="consultant_preview">Validar formulario de prueba</button></form>
+<p><a href="?view=admin">Abrir gestión de reservas simuladas</a></p></section>
+<?php elseif($view==='book'&&$step==='email'):?>
 <section class="admin"><h2>Correo de confirmación · Vista previa</h2><p class="fine">Solo pruebas privadas. No se envían correos a consultantes ficticios ni a clientes reales. El botón de prueba envía únicamente a tu buzón Gmail de administración.</p>
 <?php if($emailRow):?><div style="max-width:640px;margin:20px auto"><?=tmiConfirmationHtml($emailRow,$zone)?></div><p class="fine">Estado de envío SMTP: <?=tmiPreviewH(match($emailRow['smtp_test']??''){'accepted'=>'Aceptado por el servidor de correo (entrega no verificada)','attempted'=>'Intento registrado; comprobar buzón antes de repetir',default=>'Sin enviar'})?></p>
 <?php if(!empty($emailRow['smtp_queue'])):?><div class="notice"><strong>Cola automática Sandbox</strong><p>Envíos exclusivos al buzón administrativo. Un intento no confirmado requiere revisión; no se repite automáticamente.</p><?php foreach(['confirm'=>'Confirmación','24h'=>'Recordatorio 24 horas','1h'=>'Recordatorio 1 hora'] as $type=>$label):$job=$emailRow['smtp_queue'][$type]??[];?><p><?=tmiPreviewH($label)?> · <?=tmiPreviewH(isset($job['due'])?date('d/m/Y H:i',$job['due']).' (Madrid)':'—')?> · <?=tmiPreviewH(match($job['status']??''){'pending'=>'Pendiente','accepted'=>'Aceptado por SMTP','attempted','uncertain'=>'Revisar envío','skipped'=>'Omitido',default=>'Sin registro'})?></p><?php endforeach;?></div>
