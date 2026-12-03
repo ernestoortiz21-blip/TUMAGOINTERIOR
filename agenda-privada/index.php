@@ -173,7 +173,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -212,6 +212,22 @@ try{
             $_SESSION['zone']=$tz;
             $_SESSION['flash']='Ficha ficticia validada. Selecciona fecha y hora para vincularla a una reserva Sandbox.';
             tmiPreviewRedirect(date('Y-m-d',strtotime('+1 day')),$svc);
+        }
+        if($action==='live_checkout_start'){
+            $step='live-form';
+            tmiLiveTransportPermit(tmiLiveTransportConfig());
+            $id=$_SESSION['live_checkout_id']??null;
+            if(!is_string($id)||!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Actualiza el formulario.');
+            $r=tmiLiveCheckoutBegin($_POST,$id);
+            $_SESSION['live_return_binding']=['id'=>$r['id'],'order'=>$r['order'],'expires'=>time()+86400];
+            if(!tmiLiveTransportApproval($r['approval']))throw new DomainException('Enlace de pago no válido.');
+            header('Location: '.$r['approval'],true,303);exit;
+        }
+        if($action==='live_return_capture'){
+            $step='live-return';
+            $binding=$_SESSION['live_return_binding']??[];
+            tmiLiveReturnExecute($binding,tmiPreviewInput('token'));
+            tmiPreviewRedirect('','','book','live-return');
         }
         if($action==='live_return_test'){
             $step='paypal-live';$n=tmiLiveReturnSelfTest();
@@ -496,7 +512,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.3</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.4</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -513,7 +529,37 @@ $selected=tmiPreviewQuery('start');$picked=null;foreach($available as $slot)if((
 $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'?['view'=>'admin']:[],$p)));
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
-<?php if($view==='book'&&$step==='live-receipt'):?>
+<?php if($view==='book'&&$step==='release-check'):?>
+<section class="admin"><h2>Preparación del lanzamiento</h2><p class="notice">Diagnóstico de solo lectura. No habilita cobros.</p>
+<?php
+$checks=[];
+try{$lc=tmiLiveTransportConfig();$checks['Configuración PayPal Live']=true;$checks['Merchant ID presente']=is_string($lc['merchant_id']??null)&&preg_match('/^[A-Z0-9]{8,40}$/D',$lc['merchant_id'])===1;$checks['Pagos desactivados durante preparación']=$lc['payments_enabled']===false;unset($lc);}catch(Throwable $e){$checks['Configuración PayPal Live']=false;}
+try{$gd=tmiGoogleState(fn(array &$v)=>$v);$checks['Permisos Google registrados']=!empty($gd['live_events_enabled'])&&!empty($gd['busy_enabled']);unset($gd);}catch(Throwable $e){$checks['Permisos Google registrados']=false;}
+try{$sc=tmiConfirmationSmtpConfig();$checks['SMTP Live configurado']=($sc['automation_live']??false)===true;unset($sc);}catch(Throwable $e){$checks['SMTP Live configurado']=false;}
+try{tmiLiveLedgerStore(fn(array &$rows)=>count($rows));$checks['Registro privado accesible']=true;}catch(Throwable $e){$checks['Registro privado accesible']=false;}
+$checks['Condiciones legales aprobadas']=defined('TMI_LIVE_LEGAL_VERSION');
+foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?>
+<p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
+<?php elseif($view==='book'&&$step==='live-return'):?>
+<section class="receipt"><h2>Estado de tu reserva</h2><?php
+try{
+$binding=$_SESSION['live_return_binding']??[];
+$rr=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,(string)($binding['id']??'')));
+$token=tmiPreviewQuery('token');if($token==='')$token=(string)($binding['order']??'');
+tmiLiveReturnBinding($binding,$rr,$token,time());
+$rs=tmiLiveReturnState($rr,time());
+if($rs['state']==='confirmed'){echo '<h3>¡Tu encuentro está confirmado!</h3><p><a href="'.tmiPreviewH($rr['meet']).'" rel="noreferrer">Acceder a Google Meet</a></p>';}
+elseif($rs['paid'])echo '<h3>Pago verificado</h3><p>Estamos preparando tu enlace. No repitas el pago.</p>';
+elseif($rs['state']==='review')echo '<p>Pago en revisión. No repitas el pago.</p>';
+elseif($rs['state']==='expired')echo '<p>Retención caducada. Si has autorizado un pago, contacta con nosotros antes de repetirlo.</p>';
+else echo '<p>Pago pendiente de verificar.</p>';
+if($rs['mail_accepted'])echo '<p>Correo aceptado por el servidor de envío.</p>';
+if(in_array($rs['state'],['awaiting_payment','review'],true)&&tmiPreviewQuery('cancel')!=='1'):?>
+<form method="post" action="?step=live-return"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="token" value="<?=tmiPreviewH($token)?>"><button class="primary" name="action" value="live_return_capture">Verificar pago</button></form>
+<?php endif;
+}catch(Throwable $e){echo '<p>No se pudo identificar la reserva. Contacta con nosotros antes de repetir el pago.</p>';}
+?></section>
+<?php elseif($view==='book'&&$step==='live-receipt'):?>
 <section class="receipt"><p class="notice">Vista ilustrativa privada · No existe una reserva ni un pago real.</p><div class="receiptmark" aria-hidden="true">✓</div><h1>¡Tu encuentro está confirmado!</h1><p>Gracias por reservar este espacio para ti. Cuando tu pago y cita estén verificados, encontrarás aquí los datos de tu sesión.</p><dl><dt>Servicio</dt><dd>Tarot evolutivo</dd><dt>Importe</dt><dd>30,00 EUR</dd><dt>Estado</dt><dd>Ejemplo de pago y cita confirmados</dd></dl><p>La confirmación de producción mostrará el enlace de Google Meet y el estado real del correo.</p><p class="fine">Si el pago necesita revisión, verás un aviso distinto y no deberás repetir el pago. Si el pago está verificado pero falta el enlace Meet, se indicará que la cita está pendiente de sincronización.</p><a class="secondary nextlink" href="?step=paypal-live">Volver a comprobaciones</a></section>
 <?php elseif($view==='book'&&$step==='live-form'):?>
 <?php
