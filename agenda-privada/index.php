@@ -162,7 +162,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -427,7 +427,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.7</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.8</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=live-admin">Reservas reales</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -444,7 +444,31 @@ $selected=tmiPreviewQuery('start');$picked=null;foreach($available as $slot)if((
 $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'?['view'=>'admin']:[],$p)));
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
-<?php if($view==='book'&&$step==='legal'):?>
+<?php if($view==='book'&&$step==='live-admin'):?>
+<section class="admin"><h2>Reservas de producción</h2><p class="fine">Registro Live independiente de Sandbox. Consulta privada de solo lectura; no modifica citas, pagos ni correos.</p>
+<?php
+$liveRows=null;
+try{$liveRows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);}
+catch(Throwable $e){echo '<p class="notice">No se puede consultar el registro privado. Revisa permisos o integridad antes de continuar.</p>';}
+if(is_array($liveRows)):
+$liveCounts=array_fill_keys(['held','order_created','capture_pending','paid','cancelled'],0);
+foreach($liveRows as $lr)$liveCounts[$lr['status']]++;
+$liveLabels=['held'=>'Retención','order_created'=>'Orden creada','capture_pending'=>'Captura en revisión','paid'=>'Pago verificado','cancelled'=>'Retención cancelada'];
+usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
+?>
+<div class="notice"><strong><?=count($liveRows)?> registros Live</strong><?php foreach($liveCounts as $key=>$count):?><p><?=tmiPreviewH($liveLabels[$key])?>: <?=$count?></p><?php endforeach;?></div>
+<?php if(!$liveRows):?><p>No hay reservas reales registradas.</p><?php endif;?>
+<?php foreach($liveRows as $lr): $lc=is_array($lr['consultant']??null)?$lr['consultant']:[]; ?>
+<div class="notice"><h3><?=tmiPreviewH(SERVICES[$lr['service']][0])?> · <?=tmiPreviewH($liveLabels[$lr['status']])?></h3>
+<p>Referencia: <?=tmiPreviewH($lr['id'])?><br>Madrid: <?=tmiPreviewH(tmiPreviewLocal($lr['start'],'Europe/Madrid','d/m/Y H:i'))?> – <?=tmiPreviewH(tmiPreviewLocal($lr['end'],'Europe/Madrid','H:i'))?><br>Importe: <?=tmiPreviewH(tmiLiveExpectedAmount($lr))?> EUR</p>
+<p>Consultante: <?=tmiPreviewH(is_string($lc['name']??null)?$lc['name']:'No registrado')?><br>Correo: <?=tmiPreviewH(is_string($lc['email']??null)?$lc['email']:'No registrado')?></p>
+<p>Orden: <?=tmiPreviewH($lr['order']??'Pendiente')?><br>Captura: <?=tmiPreviewH($lr['capture']??'Pendiente')?></p>
+<p>Condiciones: <?=tmiPreviewH(is_string($lr['policy_version']??null)?$lr['policy_version']:'No registradas')?><?php if(is_int($lr['policy_accepted_at']??null)):?> · <?=tmiPreviewH(tmiPreviewLocal($lr['policy_accepted_at'],'Europe/Madrid','d/m/Y H:i'))?><?php endif;?></p>
+<p>Calendario: <?=tmiPreviewH(is_string($lr['calendar_status']??null)?$lr['calendar_status']:'Pendiente')?><?php if(is_string($lr['meet']??null)&&tmiGoogleMeetValid($lr['meet'])):?> · <a href="<?=tmiPreviewH($lr['meet'])?>" target="_blank" rel="noopener noreferrer">Abrir Meet</a><?php endif;?></p>
+<?php foreach(['confirm'=>'Confirmación','24h'=>'Recordatorio 24 h','1h'=>'Recordatorio 1 h'] as $jt=>$jl): $job=$lr['notification_jobs'][$jt]??[];?><p><?=tmiPreviewH($jl)?>: <?=tmiPreviewH(is_string($job['status']??null)?$job['status']:'No programado')?><?php if(is_int($job['due']??null)):?> · <?=tmiPreviewH(tmiPreviewLocal($job['due'],'Europe/Madrid','d/m/Y H:i'))?><?php endif;?></p><?php endforeach;?>
+</div><?php endforeach;endif;?>
+<p class="fine">La reprogramación, cancelación de citas pagadas y devolución requieren operaciones coordinadas con calendario, notificaciones y PayPal. No están habilitadas en este panel.</p></section>
+<?php elseif($view==='book'&&$step==='legal'):?>
 <section class="admin"><h2>Condiciones de contratación y privacidad · Borrador privado</h2><div class="notice"><strong>No publicar todavía.</strong><p>Pendiente de completar identidad legal del prestador, NIF, domicilio, fiscalidad de precios, conservación de datos y garantías de proveedores. No constituye una política definitiva.</p></div>
 <h3>Contratación</h3><p>Sesiones individuales online de acompañamiento espiritual y reflexión, sin garantía de resultados ni sustitución de asistencia médica, psicológica, jurídica o financiera. El servicio, duración, fecha, zona horaria y precio total se mostrarán antes del pago. La confirmación se emitirá por correo tras verificar el pago.</p>
 <h3>Cancelación y reprogramación</h3><p>Solicita cambios con al menos 48 horas de antelación a la hora de inicio. Fuera de plazo no se garantiza la reprogramación. En caso de inasistencia no se devolverá el importe salvo cuando corresponda legalmente. Si Tu Mago Interior cancela, podrás elegir otra fecha o solicitar la devolución íntegra.</p>
