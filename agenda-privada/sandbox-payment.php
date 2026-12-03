@@ -74,7 +74,7 @@ function tmiPayContinue(string $id):never{
   }
   if(!tmiPayApproval($r['approval']??''))throw new RuntimeException('ORDER');
  }catch(Throwable $e){throw new DomainException('No se pudo abrir PayPal Sandbox. Puedes reintentar o cancelar la retención.');}
- header('Location: '.$r['approval'],true,303);exit;
+ tmiPreviewRedirect(date('Y-m-d',$r['start']),$r['service'],'book','payment');
 }
 function tmiPayVerify(string $id):never{
  $r=tmiPreviewStore(fn(array &$rows)=>tmiPayFind($rows,$id));
