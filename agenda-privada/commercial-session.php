@@ -35,7 +35,7 @@ function tmiCommercialReceipt(array $s,string $token,int $now):array{
     if(($r['checkout_channel']??null)!=='commercial')throw new DomainException('Reserva comercial requerida.');
     $state=tmiLiveReturnState($r,$now);
     // Only the minimum receipt fields, no contact details or provider credentials.
-    return $state+['reference'=>strtoupper(substr($r['id'],0,12)),'service'=>$r['service'],'amount'=>tmiLiveExpectedAmount($r),'start'=>$r['start'],'end'=>$r['end'],'meet'=>$state['meet_ready']?$r['meet']:null];
+    return $state+['reference'=>strtoupper(substr($r['id'],0,12)),'service'=>$r['service'],'amount'=>tmiLiveExpectedAmount($r),'start'=>$r['start'],'end'=>$r['end'],'zone'=>isset(TMI_ZONES[$r['consultant']['zone']??''])?$r['consultant']['zone']:'Europe/Madrid','meet'=>$state['meet_ready']?$r['meet']:null];
 }
 function tmiCommercialSessionSelfTest():int{
     $now=2000000000;$s=['csrf'=>str_repeat('a',64)];$n=0;
