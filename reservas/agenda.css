@@ -14,3 +14,12 @@ footer{background:var(--panel)}.button.outline{color:var(--purple);background:#f
 .commercial-main{padding-bottom:48px}.commercial-content h1{font-size:clamp(1.7rem,4vw,2.6rem);letter-spacing:-.025em;margin:0 0 20px}.commercial-content .demo-fields{border:0;margin:0;padding:0}.commercial-content .button{width:100%;margin-top:16px}.phone-field{display:flex;align-items:center;gap:8px}.phone-field span{border:1px solid #ded3be;border-radius:8px;padding:12px;white-space:nowrap;color:#896526}.phone-field input{min-width:0}.form-error{border:1px solid #b97b65;padding:12px;border-radius:8px;color:#8a3525}.commercial-content details{padding:12px;border:1px solid var(--line);border-radius:8px}.commercial-content details summary{cursor:pointer}.commercial-content #commercial-pay-sdk{max-width:480px;margin:24px 0}.commercial-content #commercial-pay-status{font-size:.85rem}
 
 @media(max-width:760px){.summary .session-emblem{float:none;display:block;margin:0 auto 12px}.summary .eyebrow{text-align:center}}
+
+/* Read-only embedded calendar. Forms and payment retain their standalone design. */
+body.embedded-agenda{background:transparent}
+.embedded-agenda>header,.embedded-agenda>footer,.embedded-agenda .intro{display:none}
+.embedded-agenda main.wrap{width:calc(100% - 32px);max-width:1080px;padding:12px 0 24px}
+.embedded-agenda .summary,.embedded-agenda .scheduler,.embedded-agenda .service{border-radius:18px;background:rgba(255,255,255,.84);box-shadow:0 4px 18px #49334e09}
+.embedded-agenda .day-button,.embedded-agenda .choice,.embedded-agenda .button{border-radius:12px}
+.embedded-agenda .crumb{margin-top:0}
+@media(max-width:700px){.embedded-agenda main.wrap{width:calc(100% - 24px);padding-top:8px}.embedded-agenda .summary,.embedded-agenda .scheduler{border-radius:16px}}
