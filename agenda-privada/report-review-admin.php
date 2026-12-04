@@ -48,7 +48,13 @@ function tmiReviewAdminRender(string $id,string $csrf):void{
  if(!$same&&isset($old['revision_hash']))echo '<p>El informe ha cambiado. La aprobacion anterior no es aplicable.</p>';
  if(($old['state']??null)==='delivered'){echo '<p>Entrega registrada; no se permite repetir.</p></section>';return;}
  $action=$same&&($old['state']??null)==='pending_review'?'approve':'submit';
- if($same&&in_array($old['state']??null,['approved','pdf_ready'],true))echo '<p>Aprobacion vigente en la version consultada. Envio bloqueado.</p>';
+ if($same&&in_array($old['state']??null,['approved','pdf_ready'],true)){
+ echo '<p>Aprobacion vigente en la version consultada. Envio bloqueado.</p>';
+ if(($old['state']??null)==='approved'){
+ if(isset($old['pdf_export']))echo '<p>PDF exportado; pendiente de comprobacion visual.</p>';
+ else echo '<form method="post" action="?step=expedientes"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'"><button name="action" value="report_pdf_export">Generar PDF aprobado</button></form>';
+ }
+ }
  else{
  echo '<form method="post" action="?step=expedientes"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'">';
  if($action==='submit')echo '<label>Referencia de la fuente autorizada<input class="field" name="source_ref" required minlength="8" maxlength="160" pattern="[A-Za-z0-9_-]+"></label><label><input type="checkbox" name="session_verified" value="1" required> He comprobado la fuente de sesion y su autorizacion especifica.</label><label><input type="checkbox" name="consent_verified" value="1" required> He verificado el consentimiento vigente para el tratamiento de la sesion y sus datos.</label><button name="action" value="report_submit">Presentar a revision</button>';
