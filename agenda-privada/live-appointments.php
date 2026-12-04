@@ -4,7 +4,7 @@ declare(strict_types=1);
 if(!defined('DIR_PRIVATE')||!function_exists('tmiLiveSlotFree')){http_response_code(404);exit;}
 function tmiLiveAppointmentRule(array $r,string $action,int $now):void{
     if(($r['status']??null)!=='paid'||!is_int($r['start']??null)||!is_int($r['end']??null))throw new DomainException('Reserva pagada requerida.');
-    if(($r['appointment_status']??'scheduled')!=='scheduled')throw new DomainException('Cita no disponible para esta operación.');
+    if(isset($r['cancellation_in_progress'])||($r['appointment_status']??'scheduled')!=='scheduled')throw new DomainException('Cita no disponible para esta operación.');
     if(!in_array($action,['reschedule','cancel_customer','cancel_provider','no_show','completed','statutory_review'],true))throw new DomainException('Acción no válida.');
     if(in_array($action,['reschedule','cancel_customer'],true)&&$r['start']-$now<172800)throw new DomainException('Reprogramación o cancelación ordinaria fuera del plazo de 48 horas.');
     if(in_array($action,['no_show','completed'],true)&&$now<$r['end'])throw new DomainException('La sesión todavía no ha terminado.');
@@ -84,11 +84,64 @@ function tmiLiveAppointmentRequestAdmin(string $id,string $action,?int $newStart
     });
 }
 function tmiLiveAppointmentWithdrawRequest(array &$rows,string $id,int $now):void{
-    foreach($rows as &$r)if($r['id']===$id&&($r['appointment_request']['state']??null)==='pending_review'){
+    foreach($rows as &$r)if($r['id']===$id&&!isset($r['cancellation_in_progress'])&&($r['appointment_request']['state']??null)==='pending_review'){
         $r['appointment_history'][]=['action'=>'request_withdrawn','at'=>$now,'request'=>$r['appointment_request']];
         unset($r['appointment_request']);return;
     }
     throw new DomainException('No existe una solicitud pendiente.');
+}
+// Pilot-only execution until commercial cancellation notices and refunds are ready.
+function tmiLiveCancelPrepare(array &$rows,string $id,int $now):void{
+    foreach($rows as &$r)if($r['id']===$id){
+        $p=$r['appointment_request']??[];
+        if($r['status']!=='paid'||($r['pilot_one_euro']??false)!==true||($p['state']??null)!=='pending_review'||($p['action']??null)!=='cancel_provider'||($r['appointment_status']??'scheduled')!=='scheduled'||($p['old_start']??null)!==$r['start']||($p['old_end']??null)!==$r['end']||($r['google_event']??null)!=='tmilive'.$id||!isset($r['pilot_notifications_stopped_at']))throw new DomainException('Cancelación del piloto no autorizada.');
+        if(isset($r['cancellation_in_progress']))return;
+        tmiLiveAppointmentRule($r,'cancel_provider',$now);
+        foreach($r['notification_jobs']??[] as $job)if(in_array($job['status']??null,['pending','attempted'],true))throw new DomainException('Hay avisos pendientes o en curso.');
+        $r['cancellation_in_progress']=$now;
+        return;
+    }
+    throw new DomainException('Reserva no encontrada.');
+}
+function tmiLiveCancelFinish(array &$r,int $now):void{
+    if(!isset($r['cancellation_in_progress'])||$r['status']!=='paid')throw new DomainException('Cancelación no iniciada.');
+    $r['appointment_history'][]=['action'=>'cancel_provider','at'=>$now,'request'=>$r['appointment_request']];
+    $r['appointment_status']='cancelled';$r['calendar_status']='cancelled_verified';
+    $r['refund_review']='pending';$r['cancellation_notice']='pilot_suppressed';
+    $r['cancelled_appointment_at']=$now;
+    unset($r['meet'],$r['appointment_request'],$r['cancellation_in_progress']);
+}
+function tmiLiveCancelPilot(string $id):void{
+    tmiLiveLedgerStore(function(array &$rows)use($id){tmiLiveCancelPrepare($rows,$id,time());});
+    // A durable marker survives any remote failure; the slot remains blocked until verification.
+    tmiLiveLedgerStore(function(array &$rows)use($id){
+        foreach($rows as &$r)if($r['id']===$id){
+            tmiLiveCancelPrepare($rows,$id,time());
+            $token=tmiLiveCalendarAccess();$path='/calendars/primary/events/tmilive'.$id;
+            [$code,$ev]=tmiGoogleApi($path,'GET',$token);
+            if($code===200&&($ev['status']??null)!=='cancelled'){
+                tmiLiveCalendarVerify($r,$ev);
+                if(!empty($ev['attendees']))throw new DomainException('Evento con asistentes; revisión manual.');
+                [$deleted,$ignored]=tmiGoogleApi($path.'?sendUpdates=none','DELETE',$token);
+                if(!in_array($deleted,[204,410],true))throw new DomainException('Google no confirmó la eliminación.');
+                [$code,$ev]=tmiGoogleApi($path,'GET',$token);
+            }
+            if(!in_array($code,[404,410],true)&&!($code===200&&($ev['id']??null)==='tmilive'.$id&&($ev['status']??null)==='cancelled'))throw new DomainException('Cancelación no verificada; el horario sigue bloqueado.');
+            tmiLiveCancelFinish($r,time());return;
+        }
+        throw new DomainException('Reserva no encontrada.');
+    });
+}
+function tmiLiveCancelPilotTest():int{
+    $now=2000000000;$id=str_repeat('a',24);
+    $r=['id'=>$id,'status'=>'paid','pilot_one_euro'=>true,'pilot_notifications_stopped_at'=>$now,'google_event'=>'tmilive'.$id,'start'=>$now+172800,'end'=>$now+178200,'capture'=>'CAPTURE1234'];
+    $rows=[$r];tmiLiveAppointmentRequest($rows,$id,'cancel_provider',$now,null);
+    tmiLiveCancelPrepare($rows,$id,$now);
+    if(!tmiLiveBlocks($rows[0],$now))throw new LogicException('Premature release');
+    tmiLiveCancelPrepare($rows,$id,$now+1);
+    tmiLiveCancelFinish($rows[0],$now+1);
+    if(tmiLiveBlocks($rows[0],$now)||$rows[0]['status']!=='paid'||$rows[0]['capture']!==$r['capture']||$rows[0]['refund_review']!=='pending')throw new LogicException('Cancellation test');
+    return 5;
 }
 function tmiLiveAppointmentRequestTest():int{
     $now=2000000000;$id=str_repeat('a',24);$r=['id'=>$id,'status'=>'paid','start'=>$now+172800,'end'=>$now+178200,'capture'=>'CAPTURE1234'];
