@@ -4,7 +4,7 @@ declare(strict_types=1);
 if(!defined('DIR_PRIVATE')||!function_exists('tmiLiveSlotFree')){http_response_code(404);exit;}
 function tmiLiveAppointmentRule(array $r,string $action,int $now):void{
     if(($r['status']??null)!=='paid'||!is_int($r['start']??null)||!is_int($r['end']??null))throw new DomainException('Reserva pagada requerida.');
-    if(isset($r['cancellation_in_progress'])||($r['appointment_status']??'scheduled')!=='scheduled')throw new DomainException('Cita no disponible para esta operación.');
+    if(isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress'])||($r['appointment_status']??'scheduled')!=='scheduled')throw new DomainException('Cita no disponible para esta operación.');
     if(!in_array($action,['reschedule','cancel_customer','cancel_provider','no_show','completed','statutory_review'],true))throw new DomainException('Acción no válida.');
     if(in_array($action,['reschedule','cancel_customer'],true)&&$r['start']-$now<172800)throw new DomainException('Reprogramación o cancelación ordinaria fuera del plazo de 48 horas.');
     if(in_array($action,['no_show','completed'],true)&&$now<$r['end'])throw new DomainException('La sesión todavía no ha terminado.');
@@ -84,7 +84,7 @@ function tmiLiveAppointmentRequestAdmin(string $id,string $action,?int $newStart
     });
 }
 function tmiLiveAppointmentWithdrawRequest(array &$rows,string $id,int $now):void{
-    foreach($rows as &$r)if($r['id']===$id&&!isset($r['cancellation_in_progress'])&&($r['appointment_request']['state']??null)==='pending_review'){
+    foreach($rows as &$r)if($r['id']===$id&&!isset($r['cancellation_in_progress'])&&!isset($r['reschedule_in_progress'])&&($r['appointment_request']['state']??null)==='pending_review'){
         $r['appointment_history'][]=['action'=>'request_withdrawn','at'=>$now,'request'=>$r['appointment_request']];
         unset($r['appointment_request']);return;
     }
