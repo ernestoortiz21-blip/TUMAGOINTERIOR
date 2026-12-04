@@ -30,7 +30,9 @@ function tmiPreviewValidDate(string $d):bool{
     return $v!==false&&$v->format('Y-m-d')===$d&&$d>=date('Y-m-d',strtotime('+1 day'))&&$d<=date('Y-m-d',strtotime('+30 days'));
 }
 // Shared schedule for all services, anchored to mainland Spain local time.
+const TMI_CLOSED_DATES=['2026-12-24','2026-12-25','2026-12-31'];
 function tmiPreviewIntervals(string $d):array{
+    if(in_array($d,TMI_CLOSED_DATES,true))return [];
     $w=(int)(new DateTimeImmutable($d,new DateTimeZone('Europe/Madrid')))->format('N');
     return $w<=5?[['14:00','16:00'],['16:00','18:00'],['18:00','20:00']]:[];
 }
@@ -48,7 +50,7 @@ function tmiScheduleSelfTest():int{
     $n=0;$zone=new DateTimeZone('Europe/Madrid');
     $day=new DateTimeImmutable('tomorrow',$zone);
     for($i=0;$i<7;$i++){
-        $d=$day->modify("+$i days");$date=$d->format('Y-m-d');$weekday=(int)$d->format('N')<=5;
+        $d=$day->modify("+$i days");$date=$d->format('Y-m-d');$weekday=(int)$d->format('N')<=5&&!in_array($date,TMI_CLOSED_DATES,true);
         foreach(SERVICES as $service){
             $slots=tmiPreviewSlots($date,$service[1]);
             $times=array_map(fn($s)=>tmiPreviewLocal($s['start'],'Europe/Madrid','H:i'),$slots);
@@ -56,6 +58,10 @@ function tmiScheduleSelfTest():int{
             foreach($slots as $s)if($s['end']-$s['start']!==$service[1]*60)throw new LogicException('Schedule duration');
             $n++;
         }
+    }
+    foreach(TMI_CLOSED_DATES as $date){
+        if(tmiPreviewIntervals($date)!==[])throw new LogicException('Closed date');
+        foreach(SERVICES as $service){if(tmiPreviewSlots($date,$service[1])!==[])throw new LogicException('Closed date slots');$n++;}
     }
     return $n;
 }
