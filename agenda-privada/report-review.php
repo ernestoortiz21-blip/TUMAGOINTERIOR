@@ -4,7 +4,7 @@ declare(strict_types=1);
 if(!defined('DIR_PRIVATE')){http_response_code(404);exit;}
 function tmiReportReviewEligible(array $r):bool{
  $a=$r['preparation_authorization']??[];
- return ($r['environment']??null)==='live'&&($r['status']??null)==='paid'&&($r['checkout_channel']??null)==='commercial'&&($r['service']??null)==='registros'&&($r['pilot_one_euro']??false)===false&&($r['appointment_status']??'scheduled')==='scheduled'&&!isset($r['cancellation_in_progress'],$r['reschedule_in_progress'])&&!isset($r['cancellation_in_progress'])&&!isset($r['reschedule_in_progress'])&&isset($r['drive_job']['completed_at'])&&!isset($r['drive_job']['attempt'])&&!isset($r['preparation_job']['attempt'])&&($a['reference']??null)===($r['id']??null)&&($a['preparation']??null)===true&&($a['withdrawn']??null)===false&&is_string($a['evidence_ref']??null)&&trim($a['evidence_ref'])!=='';
+ return ($r['environment']??null)==='live'&&($r['status']??null)==='paid'&&($r['checkout_channel']??null)==='commercial'&&($r['service']??null)==='registros'&&($r['pilot_one_euro']??false)===false&&($r['appointment_status']??'scheduled')==='completed'&&!isset($r['cancellation_in_progress'])&&!isset($r['reschedule_in_progress'])&&isset($r['drive_job']['completed_at'])&&!isset($r['drive_job']['attempt'])&&!isset($r['preparation_job']['attempt'])&&($a['reference']??null)===($r['id']??null)&&($a['preparation']??null)===true&&($a['withdrawn']??null)===false&&is_string($a['evidence_ref']??null)&&trim($a['evidence_ref'])!=='';
 }
 function tmiReportReviewRevision(string $revision):string{
  if(!preg_match('/^[A-Za-z0-9._-]{8,512}$/D',$revision))throw new DomainException('Revision invalida');
@@ -39,7 +39,7 @@ function tmiReportReviewStatus(array $r):?string{
  return match($s['state']??null){'pending_review'=>'report_pending_review','approved'=>'report_approved','pdf_ready'=>'report_pdf_ready',default=>null};
 }
 function tmiReportReviewSelfTest():int{
- $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','drive_job'=>['completed_at'=>1,'documents'=>['03'=>'report-fixture-123']]];
+ $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'documents'=>['03'=>'report-fixture-123']]];
  $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
  $id='report-fixture-123';$rev='revision-fixture-1';$n=0;
  $ok=function(bool $v)use(&$n){if(!$v)throw new LogicException('Review assertion');$n++;};
@@ -67,6 +67,7 @@ function tmiReportReviewSelfTest():int{
  $ok(tmiReportReviewStatus($bad)===null);
  $bad=$r;$bad['appointment_status']='cancelled';$reject(fn()=>tmiReportReviewTransition($bad,'submit',$id,$rev,$submit,5));
  $bad=$r;$bad['reschedule_in_progress']=true;$reject(fn()=>tmiReportReviewTransition($bad,'submit',$id,$rev,$submit,5));
+ $bad=$r;$bad['appointment_status']='scheduled';$reject(fn()=>tmiReportReviewTransition($bad,'submit',$id,$rev,$submit,5));
  $bad=$r;$bad['pilot_one_euro']=true;$reject(fn()=>tmiReportReviewTransition($bad,'submit',$id,$rev,$submit,5));
  return $n;
 }
