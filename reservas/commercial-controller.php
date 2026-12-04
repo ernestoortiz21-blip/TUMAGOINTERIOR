@@ -20,10 +20,15 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
         tmiCommercialPermit();tmiCommercialSessionStart();
         $legal=tmiLiveLegalConfig();
         if(($legal['approved']??false)!==true||!defined('TMI_LIVE_LEGAL_VERSION')||TMI_LIVE_LEGAL_VERSION!==$legal['terms_version'])throw new DomainException('Condiciones comerciales pendientes.');
+        // Reattach a persisted order after a lost response, without creating or capturing anything.
+        $existing=tmiCommercialSessionRow($_SESSION);
+        if($existing!==null&&!empty($existing['order']))tmiCommercialRecoverBinding($_SESSION,$existing,time());
+        if($method==='GET'&&$step==='checkout'&&isset($_SESSION['binding']))$redirect('return');
         if($method==='POST'){
             if(($_SERVER['HTTP_ORIGIN']??'')!=='https://tumagointerior.es')throw new DomainException('Origen no válido.');
             tmiCommercialCsrf($_SESSION,$post('csrf'));
             if($step==='checkout'&&$post('action')==='begin'){
+                if(isset($_SESSION['binding']))$redirect('return');
                 $id=tmiCommercialSessionReference($_SESSION,time());
                 $country=null;foreach(tmiLiveCountries() as $c)if($c['code']===$post('country_code')){$country=$c;break;}
                 if(!$country)throw new DomainException('País no válido.');
@@ -36,6 +41,13 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
                 $r=tmiCommercialBegin($data,$id,$post('contract_hash'));
                 tmiCommercialSessionBind($_SESSION,$r,time());$redirect('payment');
                 }
+            }
+            if($step==='return'&&$post('action')==='resume_order'){
+                if($existing===null||$existing['status']!=='held'||isset($existing['order'])||($existing['expires']??0)<=time()||!is_int($_SESSION['checkout_created_at']??null)||time()-$_SESSION['checkout_created_at']>1200)throw new DomainException('No hay retención recuperable.');
+                if(($existing['contract_hash']??null)!==hash('sha256',tmiLiveContractSnapshot($legal)))throw new DomainException('Condiciones modificadas.');
+                // Same reference and idempotency key, never a new independent order.
+                $r=tmiLiveCreateOperation($existing['id']);
+                tmiCommercialSessionBind($_SESSION,$r,time());$redirect('payment');
             }
             if($step==='return'&&$post('action')==='capture'){
                 $token=$post('token');tmiCommercialReceipt($_SESSION,$token,time());
@@ -67,6 +79,11 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
             $summary=$card($receipt['service'],$receipt['start'],$receipt['end'],$receipt['zone'],$receipt['amount']);
             $body='<h1>Finaliza tu reserva</h1><p>Elige tu método de pago. No almacenamos los datos de tu tarjeta.</p><div id="commercial-pay-sdk" data-order="'.$h($token).'" data-csrf="'.$h($_SESSION['csrf']).'" data-expires="'.$r['expires'].'"><div id="commercial-wallet"></div><div id="commercial-card"></div><p id="commercial-pay-status" role="status">Cargando métodos de pago…</p></div><script src="'.$h($sdk).'" defer></script><script src="/reservas/payment.js" defer></script><a class="button outline" href="/reservas/?step=return">Consultar estado</a>';
         }elseif($step==='return'){
+            if(!isset($_SESSION['binding'])&&$existing!==null&&$existing['status']==='held'&&($existing['expires']??0)>time()&&!isset($existing['order'])){
+                $zone=$existing['consultant']['zone']??'Europe/Madrid';if(!isset(TMI_ZONES[$zone]))$zone='Europe/Madrid';
+                $summary=$card($existing['service'],$existing['start'],$existing['end'],$zone,tmiLiveExpectedAmount($existing));
+                $body='<h1>Continúa tu reserva</h1><p>Tu horario sigue retenido. Recupera la misma solicitud de pago.</p><form method="post" action="/reservas/?step=return"><input type="hidden" name="csrf" value="'.$h($_SESSION['csrf']).'"><button class="button" name="action" value="resume_order">Recuperar pago</button></form>';
+            }else{
             $token=$get('token')?: (string)($_SESSION['binding']['order']??'');
             $r=tmiCommercialReceipt($_SESSION,$token,time());
             $titles=['confirmed'=>'Tu encuentro está confirmado','calendar_pending'=>'Pago verificado: preparando tu enlace','review'=>'Pago en revisión','expired'=>'Retención finalizada','awaiting_payment'=>'Pago todavía no confirmado','cancelled'=>'Cita cancelada'];
@@ -75,6 +92,8 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
             if($r['state']==='confirmed'&&$r['meet'])$body.='<a class="button" rel="noreferrer" href="'.$h($r['meet']).'">Acceder a Google Meet</a>';
             elseif(in_array($r['state'],['review','calendar_pending'],true))$body.='<p>No repitas el pago. Actualiza esta página para consultar el estado.</p>';
             elseif($r['state']==='awaiting_payment')$body.='<form method="post" action="/reservas/?step=return"><input type="hidden" name="csrf" value="'.$h($_SESSION['csrf']).'"><input type="hidden" name="token" value="'.$h($token).'"><button class="button" name="action" value="capture">Verificar autorización de PayPal</button></form>';
+            if($r['state']==='awaiting_payment')$body.='<a class="button outline" href="/reservas/?step=payment">Volver a los métodos de pago</a>';
+            }
             $body.='<p><a href="mailto:tumagointerior@tumagointerior.es">Contactar con Tu Mago Interior</a></p>';
         }else throw new DomainException('Ruta no disponible.');
     }catch(Throwable $e){http_response_code(409);$body='<h1>No se pudo completar la solicitud</h1><p>Consulta el estado de tu reserva antes de repetir un pago.</p><a class="button" href="/reservas/?step=return">Consultar estado</a><p><a href="mailto:tumagointerior@tumagointerior.es">Contactar</a></p>';}
