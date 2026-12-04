@@ -13,7 +13,7 @@ function tmiConsultantDashboardRows(array $rows):array{
   $expected=$r['service']==='registros'?6:3;
   $count=0;foreach(($job['documents']??[]) as $slot=>$fid)if(in_array((string)$slot,$r['service']==='registros'?['01','02','03','04','06','07']:['01','04','07'],true)&&is_string($fid)&&preg_match('/^[A-Za-z0-9_-]{10,200}$/D',$fid))$count++;
   $status=isset($job['attempt'])?'Revisión de escritura pendiente':($folder===null?'Sin expediente':($count===$expected?'Documentos registrados':'Expediente parcial'));
-  $out[]=['reference'=>strtoupper(substr($r['id'],0,12)),'service'=>SERVICES[$r['service']][0],'start'=>$r['start'],'appointment'=>($r['appointment_status']??'scheduled'),'folder'=>$folder,'documents'=>$count,'expected'=>$expected,'status'=>$status,'work_status'=>tmiConsultantWorkLabel(tmiConsultantWorkStatus($r)),'review_id'=>tmiReportReviewEligible($r)?$r['id']:null];
+  $out[]=['reference'=>strtoupper(substr($r['id'],0,12)),'service'=>SERVICES[$r['service']][0],'start'=>$r['start'],'appointment'=>($r['appointment_status']??'scheduled'),'folder'=>$folder,'documents'=>$count,'expected'=>$expected,'status'=>$status,'work_status'=>tmiConsultantWorkLabel(tmiConsultantWorkStatus($r)),'review_id'=>tmiReportReviewEligible($r)?$r['id']:null,'consent_id'=>($r['service']==='registros'&&in_array($r['appointment_status']??'scheduled',['scheduled','completed'],true))?$r['id']:null];
  }
  usort($out,fn($a,$b)=>$b['start']<=>$a['start']);
  return $out;
@@ -28,6 +28,7 @@ function tmiConsultantDashboardRender():void{
   echo '<article class="notice"><h3>'.tmiPreviewH($r['service']).' · '.tmiPreviewH($r['reference']).'</h3><p>'.tmiPreviewH(date('d/m/Y H:i',$r['start'])).' (Madrid) · '.tmiPreviewH((string)$r['appointment']).'</p><p>'.tmiPreviewH($r['status']).' · '.$r['documents'].'/'.$r['expected'].' documentos</p>';
   echo '<p>Trabajo espiritual: '.tmiPreviewH($r['work_status']).'</p>';
   if($r['folder']!==null)echo '<p><a href="https://drive.google.com/drive/folders/'.rawurlencode($r['folder']).'" rel="noreferrer noopener" target="_blank">Abrir expediente registrado en Drive</a></p>';
+  if($r['consent_id']!==null)echo '<p><a href="?step=expedientes&amp;consent='.rawurlencode($r['consent_id']).'">Gestionar consentimientos</a></p>';
   if($r['review_id']!==null)echo '<p><a href="?step=expedientes&amp;review='.rawurlencode($r['review_id']).'">Revisar y aprobar informe</a></p>';
   echo '</article>';
  }
