@@ -29,6 +29,10 @@ function tmiConsultantWorkLabel(string $s):string{
  'report_pending_review'=>'Informe pendiente de revisión',
  'report_approved'=>'Aprobación registrada; comprobar revisión vigente',
  'report_pdf_ready'=>'PDF registrado; envío bloqueado',
+ 'report_delivery_prepared'=>'Correo preparado; envío bloqueado',
+ 'report_delivery_attempted'=>'Intento de entrega; conciliación requerida',
+ 'report_delivery_uncertain'=>'Resultado incierto; no reenviar',
+ 'report_delivered'=>'Mensaje aceptado por SMTP; recepción no confirmada',
  default=>'Revisión manual'};
 }
 function tmiConsultantWorkSelfTest():int{
