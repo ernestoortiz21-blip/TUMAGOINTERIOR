@@ -4,11 +4,13 @@ header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
-header("Content-Security-Policy: default-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
-if(($_SERVER['REQUEST_METHOD']??'GET')!=='GET'){http_response_code(405);header('Allow: GET');exit;}
+header("Content-Security-Policy: default-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+$method=$_SERVER['REQUEST_METHOD']??'GET';if(!in_array($method,['GET','POST'],true)){http_response_code(405);header('Allow: GET, POST');exit;}
 date_default_timezone_set('Europe/Madrid');
 define('TMI_AGENDA_INTERNAL',true);
 require_once __DIR__.'/../agenda-privada/booking-core.php';
+require_once __DIR__.'/../agenda-privada/live-form.php';
+require_once __DIR__.'/../agenda-privada/live-countries.php';
 $descriptions=[
 'tarot'=>['Una sesión de reflexión y autoconocimiento a través del tarot.','/tarot-online/'],
 'registros'=>['Un espacio de exploración espiritual y reflexión personal.','/#servicios'],
@@ -28,8 +30,24 @@ if($service!=='')foreach(tmiPreviewSlots($date,$duration) as $sl)$slots[(string)
 $selected=is_string($_GET['slot']??null)&&isset($slots[$_GET['slot']])?$_GET['slot']:'';
 $url=fn(array $p)=>'/reservas/?'.http_build_query($p);
 $local=fn(DateTimeImmutable $d)=>$d->setTimezone(new DateTimeZone($zone))->format('d/m/Y H:i');
+$countries=tmiLiveCountries();$countryCode='ES';$demoError='';$demoResult=false;
+if($method==='POST'){
+    // Only the fixed synthetic contact is ever accepted. No session, ledger, or provider call.
+    if($selected===''||$service===''){http_response_code(400);exit('Selección no válida.');}
+    $origin=$_SERVER['HTTP_ORIGIN']??'';
+    if($origin!==''&&$origin!=='https://tumagointerior.es'){http_response_code(403);exit;}
+    $countryCode=is_string($_POST['country_code']??null)?$_POST['country_code']:'';
+    $country=null;foreach($countries as $c)if($c['code']===$countryCode){$country=$c;break;}
+    try{
+        if(!$country)throw new DomainException('Selecciona un país.');
+        $p=['name'=>'Nombre Apellido de prueba','birth'=>'1990-01-01','email'=>'prueba@example.invalid','phone'=>$country['prefix'].' 000 000 000','country'=>$country['name'],'zone'=>$zone,'service'=>$service,'start'=>$selected,'terms'=>is_string($_POST['terms']??null)?$_POST['terms']:'','early_service'=>is_string($_POST['early_service']??null)?$_POST['early_service']:''];
+        // Server constructs synthetic fields; visitor-supplied contact details are ignored.
+        $result=tmiLiveFormValidate($p,time(),true);
+        $demoResult=$result['price_cents']===TMI_SERVICE_PRICES_CENTS[$service]&&$result['end']-$result['start']===$duration*60;
+    }catch(DomainException $e){$demoError=$e->getMessage();}
+}
 ?>
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#ffffff"><title>Reserva tu encuentro | Tu Mago Interior</title><link rel="stylesheet" href="/reservas/agenda.css?v=4"></head>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#ffffff"><title>Reserva tu encuentro | Tu Mago Interior</title><link rel="stylesheet" href="/reservas/agenda.css?v=4"><script src="/reservas/demo-form.js?v=1" defer></script></head>
 <body><a class="skip" href="#principal">Saltar al contenido</a><header><div class="wrap bar"><a class="brand" href="/"><img src="/assets/umbral-emblema.webp" width="48" height="48" alt=""><span>TU MAGO INTERIOR<small>REFLEXIÓN Y AUTOCONOCIMIENTO</small></span></a><a href="/">Volver a la web</a></div></header>
 <main id="principal" class="wrap"><section class="intro"><p class="eyebrow">01 / ELIGE TU ENCUENTRO</p><h1>Un espacio para<br><em>volver a ti.</em></h1><p>Selecciona la sesión que mejor encaje contigo. Todos los encuentros se realizan de forma individual y online.</p></section>
 <div class="status" role="status"><strong>Próximamente: nuestra nueva agenda.</strong><p>La contratación directa todavía no está habilitada. Puedes reservar ahora mediante el calendario habitual.</p><a class="button" href="/#reservar">Ir al calendario actual</a></div>
@@ -41,6 +59,9 @@ $local=fn(DateTimeImmutable $d)=>$d->setTimezone(new DateTimeZone($zone))->forma
 <h3>Zona horaria</h3><div class="choices"><?php foreach($zones as $z=>$label):?><a class="choice<?=$z===$zone?' active':''?>" <?=$z===$zone?'aria-current="true"':''?> href="<?=$h($url(['service'=>$service,'date'=>$date,'zone'=>$z]))?>"><?=$h($label)?></a><?php endforeach;?></div>
 <h3>Fecha de la agenda (Madrid)</h3><div class="days"><?php foreach($days as $key=>$d):?><a class="choice<?=$key===$date?' active':''?>" <?=$key===$date?'aria-current="date"':''?> href="<?=$h($url(['service'=>$service,'date'=>$key,'zone'=>$zone]))?>"><?=$h($d->format('d/m'))?></a><?php endforeach;?></div>
 <h3>Horas en <?=$h($zones[$zone])?></h3><div class="choices"><?php foreach($slots as $key=>$d):?><a class="choice<?=((string)$key===$selected)?' active':''?>" href="<?=$h($url(['service'=>$service,'date'=>$date,'zone'=>$zone,'slot'=>(string)$key]))?>#resumen"><?=$h($local($d))?></a><?php endforeach;?></div>
-<?php if($selected!==''):$d=$slots[$selected];?><section class="status recap" id="resumen"><p class="eyebrow">03 / RESUMEN DE DEMOSTRACIÓN</p><h2><?=$h($local($d))?></h2><p>Hasta <?=$h($local($d->modify('+'.$duration.' minutes')))?> · <?=$h($zones[$zone])?></p><p>Madrid: <?=$h($d->format('d/m/Y H:i'))?></p><p>Importe previsto: <?=$h($services[$service][2])?> €</p><div class="demo-fields" aria-label="Vista del formulario futuro"><h3>04 / Datos del consultante</h3><p>Vista previa con datos ficticios. Los campos están deshabilitados y no se envía información.</p><fieldset disabled><label>Nombre completo<input value="Nombre Apellido de prueba" autocomplete="off"></label><label>Fecha de nacimiento<input type="date" value="1990-01-01"></label><label>País<select><option>España (ejemplo)</option></select></label><label>WhatsApp<input value="+34 000 000 000" autocomplete="off"></label><label>Correo electrónico<input type="email" value="prueba@example.invalid" autocomplete="off"></label><label class="tick"><input type="checkbox"> He leído las condiciones de contratación y la información de privacidad (pendientes de publicación).</label><label class="tick"><input type="checkbox"> Solicito expresamente el inicio anticipado del servicio, cuando corresponda.</label><button class="button" type="button" disabled>Continuar al pago · No disponible</button></fieldset></div><a class="button" href="/#reservar">Reservar en la agenda actual</a></section><?php endif;?>
+<?php if($selected!==''):$d=$slots[$selected];?><section class="status recap" id="resumen"><p class="eyebrow">03 / RESUMEN DE DEMOSTRACIÓN</p><h2><?=$h($local($d))?></h2><p>Hasta <?=$h($local($d->modify('+'.$duration.' minutes')))?> · <?=$h($zones[$zone])?></p><p>Madrid: <?=$h($d->format('d/m/Y H:i'))?></p><p>Importe previsto: <?=$h($services[$service][2])?> €</p><div class="demo-fields" aria-label="Ensayo de formulario"><h3>04 / Datos del consultante</h3><p>Ensayo con ficha ficticia fija. No introduzcas datos personales. Solo puedes cambiar el país y las opciones de prueba.</p>
+<?php if($demoError!==''):?><p role="alert"><?=$h($demoError)?></p><?php endif;?>
+<?php if($demoResult):?><div class="status" role="status"><strong>Formulario de prueba validado</strong><p>Tarifa y duración comprobadas por el servidor. No se ha reservado, guardado información ni iniciado un pago.</p></div><?php endif;?>
+<form method="post" action="<?=$h($url(['service'=>$service,'date'=>$date,'zone'=>$zone,'slot'=>$selected]))?>#resumen"><fieldset><label>Nombre completo<input value="Nombre Apellido de prueba" disabled></label><small>En la agenda definitiva, escribe todos tus nombres y apellidos sin abreviaturas.</small><label>Fecha de nacimiento<input type="date" value="1990-01-01" disabled></label><label>País<select name="country_code" id="demo-country" required><?php foreach($countries as $c):?><option value="<?=$h($c['code'])?>" data-prefix="<?=$h($c['prefix'])?>" <?=$c['code']===$countryCode?'selected':''?>><?=$h($c['name'])?></option><?php endforeach;?></select></label><label>WhatsApp<input id="demo-phone" value="+34 000 000 000" disabled></label><label>Correo electrónico<input type="email" value="prueba@example.invalid" disabled></label><label class="tick"><input type="checkbox" name="terms" value="1" required> Simular aceptación de condiciones y privacidad (borrador).</label><?php if((int)$selected-time()<14*86400):?><label class="tick"><input type="checkbox" name="early_service" value="1" required> Simular solicitud expresa de inicio anticipado del servicio.</label><?php endif;?><button class="button" type="submit">Validar formulario de prueba</button></fieldset></form></div><a class="button" href="/#reservar">Reservar en la agenda actual</a></section><?php endif;?>
 </div></section><?php endif;?><p class="footnote">Tarifas previstas para la nueva agenda. Consulta el precio definitivo y las condiciones en el sistema de reserva vigente. Los servicios no sustituyen asistencia profesional.</p></main>
 <footer><div class="wrap bar"><span>Tu Mago Interior · tumagointerior.es</span><a href="mailto:tumagointerior@tumagointerior.es">Contacto</a></div></footer></body></html>
