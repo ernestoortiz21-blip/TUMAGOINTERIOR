@@ -41,6 +41,7 @@ require_once __DIR__.'/public-availability.php';
 require_once __DIR__.'/live-return.php';
 require_once __DIR__.'/commercial-checkout.php';
 require_once __DIR__.'/commercial-session.php';
+require_once __DIR__.'/withdrawal.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -131,6 +132,7 @@ if(PHP_SAPI==='cli'){
             $result=['recovery'=>tmiLiveRecoveryRun()];
             try{tmiLiveWorkerPermit();}catch(DomainException $e){$result['mail']='blocked';echo json_encode($result,JSON_THROW_ON_ERROR)."\n";exit(0);}
             $result['mail']=tmiLiveMailQueueRun();
+            $result['withdrawal_ack']=tmiWithdrawalWorker();
             echo json_encode($result,JSON_THROW_ON_ERROR)."\n";exit(0);
         }
         catch(Throwable $e){fwrite(STDERR,"Cola Live bloqueada o no disponible.\n");exit(1);}
@@ -173,7 +175,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links','commercial-preview'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links','commercial-preview','withdrawals'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -341,6 +343,19 @@ try{
             tmiLiveReturnExecute($binding,tmiPreviewInput('token'));
             tmiPreviewRedirect('','','book','live-return');
         }
+        if($action==='withdrawal_ack_manual'||$action==='withdrawal_resolved'){
+            $step='withdrawals';$id=tmiPreviewInput('id');
+            if(tmiPreviewInput('reviewed')!=='1'||!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Confirma la revisión.');
+            tmiWithdrawalStore(function(array &$rows)use($id,$action){
+                foreach($rows as &$r)if($r['id']===$id){
+                    if($action==='withdrawal_ack_manual'){if($r['ack']==='attempted')throw new DomainException('Envío automático en curso.');$r['ack']='manual_confirmed';$r['ack_finished_at']=time();}
+                    else{if(!in_array($r['ack'],['accepted','manual_confirmed'],true))throw new DomainException('Confirma primero el acuse.');$r['state']='resolved';$r['resolved_at']=time();}
+                    return;
+                }throw new DomainException('Solicitud no encontrada.');
+            });
+            $_SESSION['flash']='Revisión registrada. No se modificaron citas ni pagos.';
+            tmiPreviewRedirect('','','book','withdrawals');
+        }
         if($action==='release_preflight'){
             $step='release-check';
             if(time()<($_SESSION['release_preflight_next']??0))throw new DomainException('Espera antes de repetir la comprobación.');
@@ -364,7 +379,8 @@ try{
                 'Retención pública simulada'=>fn()=>tmiPublicHoldSelfTest(),
                 'Contratación comercial'=>fn()=>tmiCommercialSelfTest(),
                 'Sesión consultante'=>fn()=>tmiCommercialSessionSelfTest(),
-                'Límites de solicitudes'=>fn()=>tmiCommercialRateSelfTest()
+                'Límites de solicitudes'=>fn()=>tmiCommercialRateSelfTest(),
+                'Desistimiento simulado'=>fn()=>tmiWithdrawalSelfTest()
             ];
             foreach($probes as $label=>$probe){try{$probe();$out[$label]=true;}catch(Throwable $e){$out[$label]=false;}}
             $_SESSION['release_preflight_result']=['at'=>time(),'checks'=>$out];
@@ -736,7 +752,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.39</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.39</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=withdrawals">Desistimientos</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -753,7 +769,13 @@ $selected=tmiPreviewQuery('start');$picked=null;foreach($available as $slot)if((
 $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'?['view'=>'admin']:[],$p)));
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
-<?php if($view==='book'&&$step==='release-check'):?>
+<?php if($view==='book'&&$step==='withdrawals'):?>
+<section class="admin"><h2>Solicitudes de desistimiento</h2><p>El registro no ejecuta cancelaciones ni devoluciones. Verifica cada solicitud sin limitar los derechos legales. Envía un acuse sin demora cuando el automático no esté confirmado.</p>
+<?php try{$requests=tmiWithdrawalStore(fn(array &$rows)=>array_reverse($rows));foreach($requests as $wr):?>
+<article class="notice"><h3><?=tmiPreviewH(strtoupper($wr['id']))?></h3><p><?=tmiPreviewH($wr['name'])?> · <?=tmiPreviewH($wr['email'])?></p><p>Contrato: <?=tmiPreviewH($wr['reference'])?> · <?=tmiPreviewH(date('d/m/Y H:i',$wr['received_at']))?> Madrid</p><p>Estado: <?=tmiPreviewH($wr['state'])?> · Acuse: <?=tmiPreviewH($wr['ack'])?></p>
+<?php if($wr['state']!=='resolved'):?><form method="post" action="?step=withdrawals"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($wr['id'])?>"><label><input type="checkbox" name="reviewed" value="1" required> Confirmo que he realizado la gestión correspondiente fuera de este formulario.</label><button name="action" value="withdrawal_ack_manual">Registrar acuse manual enviado</button><button name="action" value="withdrawal_resolved">Registrar solicitud resuelta</button></form><?php endif;?>
+</article><?php endforeach;if(!$requests)echo '<p>No hay solicitudes registradas.</p>';}catch(Throwable $e){echo '<p>No se pudo consultar el registro privado.</p>';}?></section>
+<?php elseif($view==='book'&&$step==='release-check'):?>
 <section class="admin"><h2>Preparación del lanzamiento</h2><p class="notice">Diagnóstico de solo lectura. No habilita cobros.</p>
 <?php
 $checks=[];$diagnostics=[];
