@@ -215,7 +215,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -287,8 +287,7 @@ try{
             $_SESSION['live_return_binding']=['id'=>$r['id'],'order'=>$r['order'],'expires'=>time()+86400];
             if($o['status']==='APPROVED'){tmiPreviewRedirect('','','book','live-return');}
             if(!is_string($r['approval']??null)||!tmiLiveTransportApproval($r['approval']))throw new DomainException('Enlace de pago no válido.');
-            $_SESSION['live_resume_url']=$r['approval'];
-            tmiPreviewRedirect('','','book','live-admin');
+            tmiPreviewRedirect('','','book','live-method');
         }
         if($action==='live_order_inspect'){
             $step='live-admin';
@@ -327,7 +326,7 @@ try{
             $_SESSION['live_return_binding']=['id'=>$r['id'],'order'=>$r['order'],'expires'=>time()+86400];
             unset($_SESSION['live_form_draft']);
             if(!tmiLiveTransportApproval($r['approval']))throw new DomainException('Enlace de pago no válido.');
-            header('Location: '.$r['approval'],true,303);exit;
+            tmiPreviewRedirect('','','book','live-method');
         }
         if($action==='live_return_capture'){
             $step='live-return';
@@ -601,6 +600,9 @@ $emailId=tmiPreviewQuery('id');if($emailId==='')$emailId=(string)($_SESSION['ema
 $emailRow=$authed&&$storageOK&&$step==='email'&&preg_match('/^[a-f0-9]{24}$/D',$emailId)?tmiPayFind($state,$emailId):null;
 if($emailRow&&$emailRow['kind']!=='paid')$emailRow=null;
 $csrf=$ready?tmiPreviewH((string)($_SESSION['csrf']??'')):'';
+if($authed&&$ready&&$step==='live-method'){
+ header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.paypal.com https://www.paypalobjects.com; style-src 'self' 'unsafe-inline' https://www.paypal.com https://www.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; form-action 'self' https://*.paypal.com; frame-ancestors 'none'; base-uri 'none'");
+}
 ?>
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Agenda privada | Tu Mago Interior</title><style>
 :root{--ink:#29232a;--muted:#665d67;--accent:#49334e;--pale:#f4edf5;--line:#e7d9be;--gold:#c4a265}*{box-sizing:border-box}body{margin:0;background:#ffffff;color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}a{color:var(--accent)}button,input,select{font:inherit}button,a,input,select{outline-offset:3px}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold)}.wrap{max-width:1120px;margin:48px auto;padding:0 20px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px}.brand{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}.quiet{border:0;background:none;color:var(--accent);cursor:pointer;padding:7px}.notice{font-size:13px;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:12px 0}.error{color:#842;border-color:#deb5b5}.shell{background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #49334e0c;display:grid;grid-template-columns:30% 70%;min-height:530px;overflow:hidden}.details{padding:30px 26px;border-right:1px solid var(--line)}.logo{width:70px;height:70px;object-fit:contain;display:block;margin-bottom:18px}.host{font-weight:600;color:var(--muted);font-size:14px}h1{font-size:27px;line-height:1.2;margin:8px 0 22px;letter-spacing:-.03em}h2{font-size:20px;margin:0 0 20px;letter-spacing:-.02em}h3{font-size:15px;font-weight:600;margin:0 0 16px}.meta{display:flex;align-items:center;gap:9px;color:var(--muted);font-weight:600;margin:12px 0}.meta svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6}.details p{color:var(--muted);font-size:14px;margin:22px 0}.switch{display:block;border:1px solid var(--line);border-radius:8px;padding:10px 12px;text-decoration:none;margin:8px 0;color:var(--ink);font-size:13px}.switch.active{background:var(--pale);border-color:#c4a265;color:var(--accent);font-weight:600}.booking{padding:30px}.bookinggrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:26px}.monthbar{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px;gap:8px}.monthbar strong{font-weight:600}.arrows{display:flex;gap:8px}.arrow{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--pale);color:var(--accent);text-decoration:none;font-size:23px;line-height:1}.arrow.disabled{background:transparent;color:#b8b0b9}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;align-items:center}.weekday{font-size:11px;color:var(--muted);font-weight:600;padding:7px 0}.cell{display:grid;place-items:center;min-width:0;aspect-ratio:1;max-width:46px;width:100%;margin:auto;border-radius:50%;text-decoration:none;font-weight:600;color:var(--accent);background:var(--pale)}.cell:hover{background:#eadcf0}.cell.off{background:none;color:#b8b0b9;font-weight:400}.cell.selected{background:var(--accent);color:white}.tz{margin-top:24px;color:var(--muted);font-size:13px}.tz strong{display:block;color:var(--ink);margin-bottom:5px}.times{max-height:420px;overflow:auto;padding-right:3px}.time{display:block;width:100%;text-align:center;border:1px solid #b49a64;border-radius:7px;padding:12px 8px;color:var(--accent);text-decoration:none;font-weight:600;margin:0 0 9px;background:white}.time:hover{border-color:var(--accent);background:var(--pale)}.time.selected{background:var(--accent);color:white;border-color:var(--accent)}.primary{border:1px solid var(--accent);background:var(--accent);color:white;border-radius:7px;padding:12px 16px;cursor:pointer;font-weight:600}.secondary{border:1px solid #b49a64;background:white;color:var(--accent);border-radius:7px;padding:10px 12px;cursor:pointer}.confirm{display:grid;gap:8px;margin:12px 0}.confirm p{margin:0;font-size:13px;color:var(--muted)}.admin{margin-top:22px;background:white;border:1px solid var(--line);border-radius:10px;padding:18px 22px}.admin summary{cursor:pointer;font-weight:600}.entry{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:12px 0}.fine{font-size:13px;color:var(--muted)}.login{max-width:440px;margin:70px auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:32px}.login input{display:block;width:100%;border:1px solid #b49a64;border-radius:7px;padding:12px;margin:8px 0 16px}.footer{margin-top:18px;font-size:13px;color:var(--muted)}@media(max-width:850px){.shell{grid-template-columns:1fr}.details{border-right:0;border-bottom:1px solid var(--line)}.booking{padding:24px}.wrap{margin:20px auto}.details{padding:24px}.details p{margin:14px 0}.logo{width:56px;height:56px}}@media(max-width:520px){.wrap{padding:0 10px}.bookinggrid{grid-template-columns:1fr;gap:24px}.booking,.details{padding:20px}.times{max-height:none}.calendar{gap:4px}.cell{max-width:42px}.entry{align-items:flex-start;flex-direction:column}.login{margin:30px 12px;padding:24px}.top{font-size:12px}}
@@ -638,7 +640,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.16</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.17</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -694,6 +696,32 @@ foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'C
 <form method="post" action="?step=release-check"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="release_preflight">Ejecutar comprobación integral sin cobros</button></form>
 <?php $pf=$_SESSION['release_preflight_result']??null;if(is_array($pf)):?><h3>Última comprobación integral</h3><p><?=tmiPreviewH(date('d/m/Y H:i',$pf['at']))?> · Madrid</p><?php foreach($pf['checks'] as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?><p>No se han creado órdenes ni eventos, ni se han enviado correos. SMTP comprueba conexión, no entrega.</p><?php endif;?>
 <?php foreach($diagnostics as $message):?><p class="notice"><?=tmiPreviewH($message)?></p><?php endforeach;?><p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
+<?php elseif($view==='book'&&$step==='live-method'):?>
+<section class="admin"><h2>Selecciona tu método de pago</h2>
+<?php try{
+$cfg=tmiLiveTransportConfig();tmiLiveTransportPermit($cfg);
+$binding=$_SESSION['live_return_binding']??[];
+$pr=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,(string)($binding['id']??'')));
+tmiLiveReturnBinding($binding,$pr,(string)($binding['order']??''),time());
+if($pr['status']!=='order_created'||($pr['expires']??0)<=time()||($pr['pilot_one_euro']??false)!==true||tmiLiveExpectedAmount($pr)!=='1.00')throw new DomainException('Orden no disponible.');
+$client=$cfg['paypal_client_id'];unset($cfg);
+$sdk='https://www.paypal.com/sdk/js?'.http_build_query(['client-id'=>$client,'currency'=>'EUR','intent'=>'capture','components'=>'buttons,card-fields,funding-eligibility','locale'=>'es_ES']);
+?>
+<p><strong>1,00 EUR · Piloto privado real</strong></p><p>Los métodos disponibles dependen de la elegibilidad de PayPal. No guardamos los datos de tu tarjeta.</p>
+<div id="tmi-pay-sdk" data-order="<?=tmiPreviewH($pr['order'])?>" data-csrf="<?=$csrf?>">
+<div id="tmi-wallet"></div><div id="tmi-card-button"></div>
+<div id="tmi-card-section" hidden><h3>Tarjeta de débito o crédito</h3>
+<label>Nombre del titular</label><div id="tmi-card-name"></div>
+<label>Número de tarjeta</label><div id="tmi-card-number"></div>
+<label>Caducidad</label><div id="tmi-card-expiry"></div>
+<label>Código de seguridad</label><div id="tmi-card-cvv"></div>
+<p>Al pagar con tarjeta, reconoces que PayPal tratará tus datos conforme a su <a href="https://www.paypal.com/es/legalhub/paypal/privacy-full" target="_blank" rel="noopener noreferrer">declaración de privacidad</a>.</p>
+<button type="button" class="primary" id="tmi-card-submit">Pagar 1,00 € con tarjeta</button></div>
+<p id="tmi-pay-status" role="status">Cargando métodos de pago…</p></div>
+<script src="<?=tmiPreviewH($sdk)?>" defer></script><script src="/agenda-privada/live-checkout-sdk.js" defer></script>
+<p><a href="?step=live-admin">Consultar estado de la reserva</a></p>
+<?php }catch(Throwable $e){?><p>Orden no disponible. Consulta el registro antes de volver a pagar.</p><a href="?step=live-admin">Reservas reales</a><?php }?>
+</section>
 <?php elseif($view==='book'&&$step==='live-return'):?>
 <section class="receipt"><h2>Estado de tu reserva</h2><?php
 try{
