@@ -8,7 +8,7 @@ function tmiWithdrawalInput(array $post):array{
     return ['name'=>$name,'email'=>$email,'reference'=>$ref];
 }
 function tmiWithdrawalRecord(array &$rows,array $data,string $id,int $now,bool $matched):array{
-    foreach($rows as $r)if($r['reference']===$data['reference']&&strcasecmp($r['email'],$data['email'])===0&&$r['name']===$data['name'])return $r;
+    foreach($rows as $r)if($r['reference']===$data['reference']&&strcasecmp($r['email'],$data['email'])===0)return $r;
     if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia interna incorrecta.');
     $r=$data+['id'=>$id,'received_at'=>$now,'state'=>'pending_review','ack'=>$matched?'pending':'manual','matched'=>$matched];
     $rows[]=$r;return $r;
