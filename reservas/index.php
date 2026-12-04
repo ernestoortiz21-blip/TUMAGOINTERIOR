@@ -14,6 +14,10 @@ try{tmiCommercialReleaseBoot();}catch(Throwable $e){http_response_code(503);exit
 require_once __DIR__.'/../agenda-privada/live-form.php';
 require_once __DIR__.'/../agenda-privada/live-countries.php';
 $step=is_string($_GET['step']??null)?$_GET['step']:'';
+if($step==='entry'){
+    require_once __DIR__.'/entry.php';
+    tmiBookingEntry($method);
+}
 if(in_array($step,['preview-form','preview-payment','preview-receipt'],true)){
     require_once __DIR__.'/preview.php';
     tmiBookingVisualPreview($step,$method);
