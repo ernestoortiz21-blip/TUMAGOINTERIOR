@@ -1,0 +1,64 @@
+
+/* Tu Mago Interior — shared editorial glass, restrained gold and violet. */
+:root{--tmi-glass:#ffffffd9;--tmi-gold:#a17b36;--tmi-purple:#49334e;--tmi-edge:#b49a6440;--tmi-radius:22px}
+.site-header{background:rgba(255,255,255,.86);backdrop-filter:blur(20px) saturate(125%);-webkit-backdrop-filter:blur(20px) saturate(125%)}
+#principal .section-head,.tmi-about .section-head,.tmi-report .section-head{text-align:center;align-items:center;justify-content:center;flex-direction:column;gap:12px}
+#principal .section-head p{max-width:620px;margin-inline:auto}
+#servicios{background:radial-gradient(ellipse at 12% 20%,#eadff36e,transparent 58%),radial-gradient(ellipse at 90% 85%,#f2e7d07d,transparent 50%),#fff}
+#servicios .services{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+#servicios .service{min-width:0;min-height:0;padding:clamp(20px,2.4vw,32px);align-items:center;text-align:center;border-radius:var(--tmi-radius);background:var(--tmi-glass);border:1px solid var(--tmi-edge);box-shadow:0 12px 35px #49334e0c}
+#servicios .service::after{opacity:.35}
+#servicios .service h3{font-size:clamp(1.38rem,2.2vw,1.8rem);min-height:2.5em;display:grid;place-items:center;margin:8px 0 14px;line-height:1.2}
+#servicios .service p{max-width:32ch;margin-inline:auto;line-height:1.65}
+#servicios .service ul{width:100%;text-align:left;margin:16px 0}
+#servicios .service .session-accordion{width:100%;text-align:left;margin:12px 0}
+#servicios .service .session-duration{font-size:.82rem;text-align:center;justify-content:center;margin:8px auto 10px}
+#servicios .service .conversion-actions{margin-top:auto;display:flex;flex-direction:column;align-items:center;width:100%;gap:10px;padding-top:16px}
+#servicios .service .service-book{width:100%;min-width:0;max-width:240px}
+.tmi-service-price{display:flex;flex-direction:column;align-items:center;margin:18px auto 4px;line-height:1.15;color:var(--tmi-purple)}
+.tmi-service-price strong{font:400 clamp(2rem,4vw,2.8rem)/1.1 Georgia,serif;color:#987339}
+.tmi-service-price span{font-size:.75rem;color:#665d67;margin-top:5px}
+#servicios .tmi-includes{font-size:.82rem;margin-top:8px;margin-bottom:8px}
+.tmi-about,.tmi-report{background:radial-gradient(ellipse at 85% 30%,#eee5f479,transparent 60%),#faf9f7}
+.tmi-report{background:radial-gradient(ellipse at 15% 65%,#efe2ca75,transparent 60%),#fff}
+.tmi-about-grid,.tmi-report-grid{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:clamp(24px,4vw,56px);align-items:center;max-width:930px;margin:auto}
+.tmi-about-photo{margin:0;max-width:365px;width:100%;justify-self:center;overflow:hidden;border:1px solid var(--tmi-edge);border-radius:var(--tmi-radius);box-shadow:0 12px 32px #49334e14;aspect-ratio:4/5}
+.tmi-about-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.tmi-glass-panel{padding:clamp(24px,3.8vw,42px);border:1px solid var(--tmi-edge);border-radius:var(--tmi-radius);background:var(--tmi-glass);box-shadow:0 12px 40px #49334e0c;min-width:0}
+.tmi-glass-panel>.eyebrow{display:block;text-align:center}
+.tmi-glass-panel h3{font-size:clamp(1.4rem,2.5vw,2rem);text-align:center;line-height:1.2;margin:10px 0 18px;color:var(--tmi-purple)}
+.tmi-glass-panel p{max-width:58ch;line-height:1.7;margin:12px auto;color:#665d67}
+.tmi-inline-links{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px 18px;margin-top:22px}
+.tmi-paper{width:min(100%,290px);aspect-ratio:3/4;justify-self:center;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;border:1px solid #c4a26590;outline:1px solid #c4a26538;outline-offset:-10px;background:linear-gradient(145deg,#fff,#fbf8f2);box-shadow:0 20px 50px #49334e18;border-radius:5px}
+.tmi-paper img{object-fit:contain;display:block;margin:0 auto 16px}
+.tmi-paper h3{font:400 clamp(1.35rem,2.8vw,1.85rem)/1.3 Georgia,serif;color:var(--tmi-purple);margin:14px 0}
+.tmi-paper .eyebrow{font-size:.57rem;letter-spacing:.13em}
+.tmi-paper-line{height:1px;background:#c4a265;width:45px;margin:6px auto}
+.tmi-paper p{font-size:.8rem;margin:14px 0;color:#665d67}
+.tmi-paper small{font-size:.62rem;line-height:1.4;color:#665d67}
+.tmi-clean-list{list-style:none;padding:0;margin:18px 0;color:#665d67;font-size:.88rem}
+.tmi-clean-list li{padding:7px 0 7px 19px;position:relative}
+.tmi-clean-list li::before{content:'✧';position:absolute;left:0;color:var(--tmi-gold)}
+.tmi-sample{border-top:1px solid var(--tmi-edge);border-bottom:1px solid var(--tmi-edge);padding:12px 0;font-size:.85rem}
+.tmi-sample summary{cursor:pointer;color:var(--tmi-purple);font-weight:600}
+.tmi-trust{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:20px 0 0;text-align:center}
+.tmi-trust span{padding:12px 8px;border:1px solid var(--tmi-edge);border-radius:15px;background:#ffffffb8;min-width:0}
+.tmi-trust b,.tmi-trust small{display:block}
+.tmi-trust b{font-size:.85rem;color:var(--tmi-purple);font-weight:600}
+.tmi-trust small{font-size:.73rem;color:#665d67;margin-top:4px}
+#principal .booking-option,#principal .opinion-form,#principal .reel-card{background:rgba(255,255,255,.86);border-radius:var(--tmi-radius);border-color:var(--tmi-edge);box-shadow:0 8px 30px #49334e08}
+#principal .booking-option{text-align:center}
+#principal .booking-option .btn{justify-content:center}
+#principal .faq h2,#principal .booking-inner h2{text-align:center}
+.service-page .service-hero h1,.service-page .service-hero h2,.service-page .section h2,.service-page .service-topic-grid h3{text-align:center}
+.service-page .service-hero-grid>div:first-child{text-align:center}
+.service-page .service-hero-grid p{margin-inline:auto}
+.service-page .service-facts,.service-page .conversion-actions{justify-content:center}
+.service-page .service-topic-grid article,.service-page .service-step-grid>div{background:var(--tmi-glass);border-radius:18px;box-shadow:0 8px 25px #49334e08}
+.service-page .tmi-service-price{margin:16px auto}
+@supports ((backdrop-filter:blur(14px)) or (-webkit-backdrop-filter:blur(14px))){
+#servicios .service,.tmi-glass-panel,#principal .booking-option,#principal .opinion-form,.service-page .service-topic-grid article{backdrop-filter:blur(14px) saturate(115%);-webkit-backdrop-filter:blur(14px) saturate(115%)}
+}
+@media(max-width:980px){#servicios .services{grid-template-columns:repeat(2,minmax(0,1fr))}#servicios .service:last-child{grid-column:1/-1;width:min(100%,460px);justify-self:center}}
+@media(max-width:700px){#servicios .services{grid-template-columns:1fr;gap:16px}#servicios .service:last-child{grid-column:auto;width:100%}#servicios .service h3{min-height:0}#servicios .service{padding:26px 22px}.tmi-about-grid,.tmi-report-grid{grid-template-columns:1fr;gap:22px}.tmi-about-photo{max-width:250px;aspect-ratio:4/5}.tmi-paper{max-width:220px}.tmi-glass-panel{padding:24px 20px}.tmi-trust{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tmi-inline-links{flex-direction:column;align-items:center}}
+@media(prefers-reduced-motion:reduce){.tmi-glass-panel,#servicios .service{transition:none}}
