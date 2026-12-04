@@ -24,7 +24,7 @@ function tmiLiveReturnExecute(array $binding,string $token):array{
     tmiLiveReturnBinding($binding,$r,$token,time());
     if(in_array($r['status'],['order_created','capture_pending'],true)){
         // On uncertainty never claim success or automatically issue another capture.
-        try{tmiLiveCaptureOperation($r['id']);}catch(Throwable $e){}
+        try{tmiLiveCaptureOperation($r['id']);}catch(DomainException $e){throw $e;}catch(Throwable $e){throw new DomainException('PayPal: resultado de verificación no confirmado. No repitas el pago; consulta el estado de la orden.');}
     }
     $fresh=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$r['id']));
     tmiLiveReturnBinding($binding,$fresh,$token,time());
