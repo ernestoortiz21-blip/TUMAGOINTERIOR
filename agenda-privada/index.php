@@ -60,6 +60,8 @@ require_once __DIR__.'/google-docs.php';
 require_once __DIR__.'/report-review-admin.php';
 require_once __DIR__.'/report-pdf.php';
 require_once __DIR__.'/report-delivery.php';
+require_once __DIR__.'/report-transport.php';
+require_once __DIR__.'/report-queue.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -145,6 +147,10 @@ try{
 try{tmiCommercialReleaseBoot();}catch(Throwable $e){}
 // CLI only: no web route can trigger automatic mail. Same private storage and sandbox guard.
 if(PHP_SAPI==='cli'){
+    if(($argv[1]??'')==='--report-queue'){
+        try{echo json_encode(tmiReportQueueRun(),JSON_THROW_ON_ERROR)."\n";exit(0);}
+        catch(Throwable $e){fwrite(STDERR,"Cola documental bloqueada o pendiente de revision.\n");exit(1);}
+    }
     if(($argv[1]??'')==='--drive-queue'){
         try{echo json_encode(tmiDriveQueueRun(),JSON_THROW_ON_ERROR)."\n";exit(0);}
         catch(Throwable $e){fwrite(STDERR,"Cola Drive bloqueada o no disponible.\n");exit(1);}
