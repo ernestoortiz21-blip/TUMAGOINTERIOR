@@ -15,8 +15,9 @@ if(typeof HTMLDialogElement==='undefined'||typeof HTMLDialogElement.prototype.sh
 let modal,frame,external,trigger,oldOverflow='';
 function build(){
  modal=document.createElement('dialog');modal.className='tmi-glass-booking';modal.setAttribute('aria-labelledby','tmi-glass-title');
- modal.innerHTML='<div class="tmi-glass-head"><div><small>TU MAGO INTERIOR</small><h2 id="tmi-glass-title">Reserva tu encuentro</h2></div><button type="button" class="tmi-glass-close" aria-label="Cerrar agenda">×</button></div><iframe title="Agenda de Tu Mago Interior" class="tmi-glass-frame" referrerpolicy="no-referrer"></iframe><div class="tmi-glass-foot"><a class="tmi-glass-direct" href="/reservas/">Abrir agenda en página completa ↗</a></div>';
+ modal.innerHTML='<div class="tmi-glass-head"><div><small>TU MAGO INTERIOR</small><h2 id="tmi-glass-title">Reserva tu encuentro</h2></div><button type="button" class="tmi-glass-close" aria-label="Cerrar agenda">×</button></div><iframe title="Agenda de Tu Mago Interior" class="tmi-glass-frame" allow="payment" referrerpolicy="no-referrer"></iframe><div class="tmi-glass-foot"><a class="tmi-glass-direct" href="/reservas/">Abrir agenda en página completa ↗</a></div>';
  document.body.append(modal);frame=modal.querySelector('iframe');external=modal.querySelector('.tmi-glass-direct');
+ frame.addEventListener('load',()=>{try{const u=new URL(frame.contentWindow.location.href);if(u.origin!==location.origin||u.pathname!=='/reservas/')return;u.searchParams.delete('embed');u.searchParams.delete('token');external.href=u.href;}catch(e){}});
  modal.querySelector('button').addEventListener('click',()=>modal.close());
  modal.addEventListener('close',()=>{frame.removeAttribute('src');document.documentElement.style.overflow=oldOverflow;trigger?.focus({preventScroll:true});trigger=null;});
  modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close();}});
