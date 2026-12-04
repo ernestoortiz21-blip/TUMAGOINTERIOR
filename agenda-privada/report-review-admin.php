@@ -46,6 +46,7 @@ function tmiReviewAdminRender(string $id,string $csrf):void{
  echo '<p><a target="_blank" rel="noopener noreferrer" href="https://docs.google.com/document/d/'.rawurlencode($s['document']).'/edit">Abrir informe en Google Docs</a></p>';
  echo '<p>Version consultada: '.tmiPreviewH(substr($s['hash'],0,12)).'</p>';
  if(!$same&&isset($old['revision_hash']))echo '<p>El informe ha cambiado. La aprobacion anterior no es aplicable.</p>';
+ if(in_array($old['delivery']['state']??null,['attempted','uncertain'],true)){echo '<p>Intento de entrega previo. Conciliacion manual requerida; no reenviar.</p></section>';return;}
  if(($old['state']??null)==='delivered'){echo '<p>Entrega registrada; no se permite repetir.</p></section>';return;}
  $action=$same&&($old['state']??null)==='pending_review'?'approve':'submit';
  if($same&&in_array($old['state']??null,['approved','pdf_ready'],true)){
