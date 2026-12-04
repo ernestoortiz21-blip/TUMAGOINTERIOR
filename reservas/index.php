@@ -6,29 +6,30 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: default-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
 if(($_SERVER['REQUEST_METHOD']??'GET')!=='GET'){http_response_code(405);header('Allow: GET');exit;}
-$services=[
-'tarot'=>['Tarot evolutivo','90 minutos','30,00','Una sesión de reflexión y autoconocimiento a través del tarot.','/tarot-online/'],
-'registros'=>['Registros akáshicos','90 minutos','65,00','Un espacio de exploración espiritual y reflexión personal.','/#servicios'],
-'umbral'=>['El Umbral de un Nuevo Ciclo','60 minutos','60,00','Un encuentro para acompañar el cierre y comienzo de una etapa.','/el-umbral/']
+date_default_timezone_set('Europe/Madrid');
+define('TMI_AGENDA_INTERNAL',true);
+require_once __DIR__.'/../agenda-privada/booking-core.php';
+$descriptions=[
+'tarot'=>['Una sesión de reflexión y autoconocimiento a través del tarot.','/tarot-online/'],
+'registros'=>['Un espacio de exploración espiritual y reflexión personal.','/#servicios'],
+'umbral'=>['Un encuentro para acompañar el cierre y comienzo de una etapa.','/el-umbral/']
 ];
+$services=[];foreach(SERVICES as $k=>$v)$services[$k]=[$v[0],$v[1].' minutos',number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.'),$descriptions[$k][0],$descriptions[$k][1]];
 $h=fn(string $s)=>htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
 $service=is_string($_GET['service']??null)&&isset($services[$_GET['service']])?$_GET['service']:'';
 $zone=is_string($_GET['zone']??null)?$_GET['zone']:'Europe/Madrid';
-$zones=['Europe/Madrid'=>'España peninsular','Atlantic/Canary'=>'Islas Canarias','America/Bogota'=>'Colombia','America/Lima'=>'Perú','America/Mexico_City'=>'México (Ciudad de México)','America/Santiago'=>'Chile (Santiago)','America/Argentina/Buenos_Aires'=>'Argentina','America/Caracas'=>'Venezuela','America/Guayaquil'=>'Ecuador','America/New_York'=>'Estados Unidos (Este)','America/Los_Angeles'=>'Estados Unidos (Pacífico)','UTC'=>'UTC'];
+$zones=TMI_ZONES;
 if(!isset($zones[$zone]))$zone='Europe/Madrid';
 $madrid=new DateTimeZone('Europe/Madrid');$today=new DateTimeImmutable('today',$madrid);
 $days=[];for($i=1;$i<=30;$i++){ $d=$today->modify('+'.$i.' days');if($d->format('N')!=='7')$days[$d->format('Y-m-d')]=$d; }
 $date=is_string($_GET['date']??null)&&isset($days[$_GET['date']])?$_GET['date']:array_key_first($days);
-$slots=[];$duration=$service==='umbral'?60:90;
-if($service!==''){
-    $intervals=$days[$date]->format('N')==='6'?[['10:00','12:00']]:[['10:00','12:00'],['14:00','16:00'],['18:00','20:00']];
-    foreach($intervals as [$a,$b]){ $start=new DateTimeImmutable($date.' '.$a,$madrid);$end=new DateTimeImmutable($date.' '.$b,$madrid);for($t=$start;$t->modify('+'.$duration.' minutes')<=$end;$t=$t->modify('+30 minutes'))$slots[(string)$t->getTimestamp()]=$t; }
-}
+$slots=[];$duration=$service!==''?SERVICES[$service][1]:90;
+if($service!=='')foreach(tmiPreviewSlots($date,$duration) as $sl)$slots[(string)$sl['start']]=(new DateTimeImmutable('@'.$sl['start']))->setTimezone($madrid);
 $selected=is_string($_GET['slot']??null)&&isset($slots[$_GET['slot']])?$_GET['slot']:'';
 $url=fn(array $p)=>'/reservas/?'.http_build_query($p);
 $local=fn(DateTimeImmutable $d)=>$d->setTimezone(new DateTimeZone($zone))->format('d/m/Y H:i');
 ?>
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#141210"><title>Reserva tu encuentro | Tu Mago Interior</title><link rel="stylesheet" href="/reservas/agenda.css?v=3"></head>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#ffffff"><title>Reserva tu encuentro | Tu Mago Interior</title><link rel="stylesheet" href="/reservas/agenda.css?v=4"></head>
 <body><a class="skip" href="#principal">Saltar al contenido</a><header><div class="wrap bar"><a class="brand" href="/"><img src="/assets/umbral-emblema.webp" width="48" height="48" alt=""><span>TU MAGO INTERIOR<small>REFLEXIÓN Y AUTOCONOCIMIENTO</small></span></a><a href="/">Volver a la web</a></div></header>
 <main id="principal" class="wrap"><section class="intro"><p class="eyebrow">01 / ELIGE TU ENCUENTRO</p><h1>Un espacio para<br><em>volver a ti.</em></h1><p>Selecciona la sesión que mejor encaje contigo. Todos los encuentros se realizan de forma individual y online.</p></section>
 <div class="status" role="status"><strong>Próximamente: nuestra nueva agenda.</strong><p>La contratación directa todavía no está habilitada. Puedes reservar ahora mediante el calendario habitual.</p><a class="button" href="/#reservar">Ir al calendario actual</a></div>
