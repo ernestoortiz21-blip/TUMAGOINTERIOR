@@ -12,7 +12,18 @@ function tmiLiveNotificationPlan(array $r,int $now):array{
     }
     return $jobs;
 }
+function tmiLiveCancellationDraft(array $r):array{
+    tmiLiveExpectedAmount($r);
+    if(($r['status']??null)!=='paid'||($r['appointment_status']??null)!=='cancelled'||($r['calendar_status']??null)!=='cancelled_verified'||($r['pilot_one_euro']??false)===true)throw new DomainException('Cancelación comercial no verificada.');
+    $c=$r['consultant']??[];$email=$c['email']??null;$name=$c['name']??null;$zone=$c['zone']??null;
+    if(!is_string($email)||!filter_var($email,FILTER_VALIDATE_EMAIL)||preg_match('/[\\r\\n]/',$email)||!is_string($name)||trim($name)===''||!is_string($zone)||!isset(TMI_ZONES[$zone]))throw new DomainException('Ficha de contacto incompleta.');
+    $h=fn(string $s)=>htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+    $when=tmiPreviewLocal($r['start'],$zone,'d/m/Y H:i').' ('.TMI_ZONES[$zone].')';
+    $html='<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #c4a265;padding:24px;color:#49334e"><p>TU MAGO INTERIOR</p><h2>Tu encuentro ha sido cancelado</h2><p>Hola, '.$h($name).'.</p><p>'.$h(SERVICES[$r['service']][0]).'<br>'.$h($when).'<br>Referencia: '.$h(strtoupper(substr($r['id'],0,12))).'</p><p>La cita ya no está programada. La gestión del importe abonado se revisará por separado; este mensaje no confirma una devolución. Tus derechos legales permanecen intactos.</p><p>Contacto: <a href="mailto:tumagointerior@tumagointerior.es">tumagointerior@tumagointerior.es</a></p></div>';
+    return ['recipient'=>$email,'subject'=>'Tu encuentro ha sido cancelado · Tu Mago Interior','html'=>$html];
+}
 function tmiLiveNotificationDraft(array $r,string $type):array{
+    if($type==='cancel')return tmiLiveCancellationDraft($r);
     tmiLiveExpectedAmount($r);
     if(($r['status']??null)!=='paid'||!is_string($r['capture']??null)||!in_array($type,['confirm','24h','1h'],true)||!is_string($r['meet']??null)||!tmiGoogleMeetValid($r['meet']))throw new DomainException('Pago y enlace Meet verificados requeridos.');
     $c=$r['consultant']??[];$email=$c['email']??null;$name=$c['name']??null;$zone=$c['zone']??null;
