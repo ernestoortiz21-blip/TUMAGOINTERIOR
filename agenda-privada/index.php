@@ -777,7 +777,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.34</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.35</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -901,7 +901,7 @@ $ld=($lf['service']??null)===$service?($lf['data']??[]):[];
 $pilot=false; // Pilot completed. Commercial preview does not accept payments.
 $_SESSION['live_checkout_id']??=bin2hex(random_bytes(12));
 $lfSlots=[];$lfAvailability=true;
-try{$lfRows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);$lfBusy=tmiLiveRequireGoogleBusy(strtotime($date.' 00:00:00'),strtotime($date.' +1 day'));foreach(tmiPreviewSlots($date,SERVICES[$service][1]) as $sl)if(tmiLiveSlotFree($lfRows,$lfBusy,$sl['start'],$sl['end'],time()))$lfSlots[]=$sl;}catch(Throwable $e){$lfAvailability=false;}
+try{$lfSlots=tmiLiveAvailableSlots($service,$date);}catch(Throwable $e){$lfAvailability=false;}
 $lv=fn($k)=>tmiPreviewH((string)($ld[$k]??''));
 $sent=$_SESSION['live_form_success']??null;unset($_SESSION['live_form_success']);
 ?>
