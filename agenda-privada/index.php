@@ -568,7 +568,14 @@ try{
             if($view!=='book')throw new DomainException('Acción no disponible.');
             $step='payment';$id=tmiPayActiveId();if($id==='')throw new DomainException('No hay una orden de esta sesión.');
             if($action==='pay_continue')tmiPayContinue($id);
-            if($action==='pay_verify')tmiPayVerify($id);
+            if($action==='pay_verify'){
+                $submitted=tmiPreviewInput('sandbox_order');
+                if($submitted!==''){
+                    $pr=tmiPreviewStore(fn(array &$rows)=>tmiPayFind($rows,$id));
+                    if(!$pr||!hash_equals((string)($pr['order']??''),$submitted))throw new DomainException('Referencia Sandbox incorrecta.');
+                }
+                tmiPayVerify($id);
+            }
             tmiPreviewStore(function(array &$rows)use($id){
                 $r=tmiPayFind($rows,$id);
                 if($r&&($r['kind']!=='hold'||!empty($r['capture_started'])))throw new DomainException('No se puede liberar una captura pendiente o completada.');
@@ -647,6 +654,9 @@ $emailId=tmiPreviewQuery('id');if($emailId==='')$emailId=(string)($_SESSION['ema
 $emailRow=$authed&&$storageOK&&$step==='email'&&preg_match('/^[a-f0-9]{24}$/D',$emailId)?tmiPayFind($state,$emailId):null;
 if($emailRow&&$emailRow['kind']!=='paid')$emailRow=null;
 $csrf=$ready?tmiPreviewH((string)($_SESSION['csrf']??'')):'';
+if($authed&&$ready&&$step==='payment'){
+ header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.paypal.com https://*.sandbox.paypal.com https://www.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; form-action 'self' https://*.sandbox.paypal.com; frame-ancestors 'none'; base-uri 'none'");
+}
 if($authed&&$ready&&$step==='live-method'){
  header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.paypal.com https://www.paypalobjects.com; style-src 'self' 'unsafe-inline' https://www.paypal.com https://www.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; form-action 'self' https://*.paypal.com; frame-ancestors 'none'; base-uri 'none'");
 }
@@ -687,8 +697,8 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.23</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
-<p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.24</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
 <?php if(!$ready):?><div class="login"><p>Vista privada no disponible.</p></div>
@@ -917,7 +927,7 @@ $gs=tmiGoogleStatus();$authurl=$_SESSION['google_auth_url']??'';
 <?php if($pending&&in_array($pending['kind'],['hold','paid'],true)):?>
 <p><?=tmiPreviewH(SERVICES[$pending['service']][0])?> · <?=tmiPreviewH(tmiPreviewLocal($pending['start'],$zone,'d/m/Y H:i'))?> (<?=tmiPreviewH(TMI_ZONES[$zone])?>)</p><h2>1,00 € · Sandbox</h2>
 <p class="fine"><?=$pending['kind']==='paid'?'Pago verificado.':(!empty($pending['capture_started'])?'Captura en revisión; el horario no se libera automáticamente.':'Horario retenido hasta '.date('H:i',$pending['expires']).' (Madrid).')?></p>
-<form class="confirm" method="post" action="?step=payment"><input type="hidden" name="csrf" value="<?=$csrf?>"><?php if($pending['kind']==='hold'&&empty($pending['capture_started'])):?><?php if(is_string($pending['approval']??null)&&tmiPayApproval($pending['approval'])):?><a class="secondary nextlink" href="<?=tmiPreviewH($pending['approval'])?>" rel="noreferrer">Continuar en PayPal Sandbox</a><?php else:?><button class="secondary" name="action" value="pay_continue">Preparar enlace de PayPal Sandbox</button><?php endif;?><?php endif;?><button class="primary" name="action" value="pay_verify">Verificar y capturar pago de prueba</button><?php if($pending['kind']==='hold'&&empty($pending['capture_started'])):?><button class="secondary" name="action" value="pay_cancel">Cancelar retención de prueba</button><?php endif;?></form>
+<form class="confirm" method="post" action="?step=payment"><input type="hidden" name="csrf" value="<?=$csrf?>"><?php if($pending['kind']==='hold'&&empty($pending['capture_started'])):?><?php if(is_string($pending['approval']??null)&&tmiPayApproval($pending['approval'])):?><?php try{$sb=tmiPayConfig();$sbSdk='https://www.paypal.com/sdk/js?'.http_build_query(['client-id'=>$sb['paypal_client_id'],'currency'=>'EUR','intent'=>'capture','components'=>'buttons,funding-eligibility','enable-funding'=>'card','locale'=>'es_ES']);unset($sb);?><div id="tmi-sandbox-sdk" data-order="<?=tmiPreviewH($pending['order'])?>" data-csrf="<?=$csrf?>"><div id="tmi-sandbox-wallet"></div><div id="tmi-sandbox-card"></div><p id="tmi-sandbox-status" role="status">Cargando métodos Sandbox…</p></div><script src="<?=tmiPreviewH($sbSdk)?>" defer></script><script src="/agenda-privada/sandbox-checkout-sdk.js" defer></script><?php }catch(Throwable $e){?><p>No se pudo cargar el SDK Sandbox.</p><?php }?><?php else:?><button class="secondary" name="action" value="pay_continue">Preparar enlace de PayPal Sandbox</button><?php endif;?><?php endif;?><button class="primary" name="action" value="pay_verify">Verificar y capturar pago de prueba</button><?php if($pending['kind']==='hold'&&empty($pending['capture_started'])):?><button class="secondary" name="action" value="pay_cancel">Cancelar retención de prueba</button><?php endif;?></form>
 <?php else:?><p>No hay una retención activa en esta sesión. El horario puede haberse liberado.</p><a class="primary nextlink" href="<?=PREVIEW_URL?>">Volver a la agenda</a><?php endif;?></section>
 <?php elseif($receipt!==null):
 $rp=TMI_DEMO_CONTACTS[$receipt['profile']??'']??['Consultante de prueba','—','—'];
