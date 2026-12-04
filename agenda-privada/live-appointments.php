@@ -55,6 +55,56 @@ function tmiLiveAppointmentAdminTest():int{
     $rows=[$r];unset($rows[0]['pilot_one_euro']);try{tmiLivePilotStopNotifications($rows,$id,$now);}catch(DomainException $e){return 6;}
     throw new LogicException('Commercial notification stop accepted');
 }
+// Durable administrative request, not a calendar change or a refund.
+function tmiLiveAppointmentRequest(array &$rows,string $id,string $action,int $now,?int $newStart,array $busy=[]):array{
+    if(!in_array($action,['reschedule','cancel_customer','cancel_provider','statutory_review'],true))throw new DomainException('Solicitud no válida.');
+    foreach($rows as &$r)if($r['id']===$id){
+        if(isset($r['appointment_request']))throw new DomainException('Ya existe una solicitud pendiente de revisión.');
+        $p=tmiLiveAppointmentPlan($r,$action,$now,$newStart);
+        if($action==='reschedule'){
+            if($p['new_start']<$r['end']&&$p['new_end']>$r['start'])throw new DomainException('Selecciona un horario que no se solape con el anterior.');
+            if(!tmiLiveSlotFree($rows,$busy,$p['new_start'],$p['new_end'],$now,$id))throw new DomainException('El nuevo horario no está disponible.');
+        }
+        $p['state']='pending_review';
+        $r['appointment_request']=$p;
+        $r['appointment_history'][]=['action'=>'request_'.$action,'at'=>$now];
+        return $p;
+    }
+    throw new DomainException('Reserva no encontrada.');
+}
+function tmiLiveAppointmentRequestAdmin(string $id,string $action,?int $newStart):array{
+    return tmiLiveLedgerStore(function(array &$rows)use($id,$action,$newStart){
+        $r=tmiLiveFind($rows,$id);$now=time();$busy=[];
+        if($action==='reschedule'){
+            $p=tmiLiveAppointmentPlan($r,$action,$now,$newStart);
+            if(!in_array(['start'=>$p['new_start'],'end'=>$p['new_end']],tmiPreviewSlots(date('Y-m-d',$p['new_start']),SERVICES[$r['service']][1]),true))throw new DomainException('Selecciona un horario de la agenda.');
+            $busy=tmiLiveRequireGoogleBusy($p['new_start'],$p['new_end']);
+        }
+        return tmiLiveAppointmentRequest($rows,$id,$action,time(),$newStart,$busy);
+    });
+}
+function tmiLiveAppointmentWithdrawRequest(array &$rows,string $id,int $now):void{
+    foreach($rows as &$r)if($r['id']===$id&&($r['appointment_request']['state']??null)==='pending_review'){
+        $r['appointment_history'][]=['action'=>'request_withdrawn','at'=>$now,'request'=>$r['appointment_request']];
+        unset($r['appointment_request']);return;
+    }
+    throw new DomainException('No existe una solicitud pendiente.');
+}
+function tmiLiveAppointmentRequestTest():int{
+    $now=2000000000;$id=str_repeat('a',24);$r=['id'=>$id,'status'=>'paid','start'=>$now+172800,'end'=>$now+178200,'capture'=>'CAPTURE1234'];
+    $n=0;$check=function(bool $v)use(&$n){if(!$v)throw new LogicException('Request test');$n++;};
+    $reject=function(callable $f)use(&$n){try{$f();}catch(DomainException $e){$n++;return;}throw new LogicException('Invalid request accepted');};
+    $rows=[$r];$new=$r['start']+86400;
+    $p=tmiLiveAppointmentRequest($rows,$id,'reschedule',$now,$new);
+    $check($p['state']==='pending_review'&&$p['new_end']===$new+5400);
+    $check($rows[0]['start']===$r['start']&&$rows[0]['capture']===$r['capture']);
+    $reject(function()use($rows,$id,$now){tmiLiveAppointmentRequest($rows,$id,'cancel_provider',$now,null);});
+    tmiLiveAppointmentWithdrawRequest($rows,$id,$now);$check(!isset($rows[0]['appointment_request']));
+    $reject(function()use($r,$id,$now,$new){$rows=[$r];tmiLiveAppointmentRequest($rows,$id,'reschedule',$now,$new,[['start'=>$new,'end'=>$new+60]]);});
+    $reject(function()use($r,$id,$now,$new){$rows=[$r];tmiLiveAppointmentRequest($rows,$id,'reschedule',$now+1,$new);});
+    $rows=[$r];$p=tmiLiveAppointmentRequest($rows,$id,'cancel_provider',$now,null);$check($p['manual_review']&&!$p['automatic_refund']&&$rows[0]['status']==='paid');
+    return $n;
+}
 function tmiLiveAppointmentSelfTest():int{
     $now=2000000000;
     $r=['id'=>str_repeat('a',24),'environment'=>'live','service'=>'tarot','price_cents'=>3000,'status'=>'paid','capture'=>'CAPTURE1234','start'=>$now+172800,'end'=>$now+178200];
