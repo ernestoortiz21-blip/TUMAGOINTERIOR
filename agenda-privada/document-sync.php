@@ -45,6 +45,52 @@ function tmiSyncRegister(string $id,string $kind,bool $confirmed):void{
  }throw new DomainException('Reserva no encontrada.');
  });
 }
+// Detect explicit completion, never infer it from document length or a changed revision.
+function tmiSyncHandoffEligible(array $r,int $now):bool{
+ $h=$r['document_handoff']??[];$kind=$h['stage']??'';
+ if(!is_string($kind)||!tmiSyncEligible($r,$kind)||isset($h['registered_at'])||!is_int($h['issued_at']??null)||!is_int($h['expires_at']??null)||$h['issued_at']>$now||$h['expires_at']!==$h['issued_at']+900||!is_string($h['authorization_hash']??null)||!hash_equals(hash('sha256',json_encode($r['preparation_authorization'],JSON_THROW_ON_ERROR)),$h['authorization_hash']))return false;
+ // The completion receipt must be written within the authorized window; allow polling latency.
+ if($now>$h['expires_at']+600)return false;
+ $slots=$kind==='final'?['03','04','06']:['02','03'];
+ foreach($slots as $slot)if(!is_string($h['documents'][$slot]??null)||$h['documents'][$slot]!==($r['drive_job']['documents'][$slot]??null))return false;
+ return true;
+}
+function tmiSyncCompletionReceipt(array $r,array $meta,array $doc,int $now):array{
+ if(!tmiSyncHandoffEligible($r,$now))throw new DomainException('Trabajo no autorizado.');
+ $id=$r['drive_job']['documents']['01']??null;
+ if(!is_string($id)||($meta['id']??null)!==$id||($doc['documentId']??null)!==$id||($meta['mimeType']??null)!=='application/vnd.google-apps.document'||($meta['trashed']??null)!==false||($meta['shared']??null)!==false||isset($meta['driveId'])||($meta['parents']??null)!==[$r['drive_job']['folder']??null]||($meta['appProperties']['tmi_ref']??null)!=='TMI-'.$r['id']||($meta['appProperties']['tmi_slot']??null)!=='01')throw new DomainException('Ficha privada no confirmada.');
+ $text='';foreach($doc['body']['content']??[] as $b)foreach($b['paragraph']['elements']??[] as $e)$text.=$e['textRun']['content']??'';
+ foreach(['TMI_BRIDGE_V1_BEGIN','TMI_BRIDGE_V1_END','TMI_RESULT_V1_BEGIN','TMI_RESULT_V1_END'] as $marker)if(substr_count($text,$marker)!==1)throw new DomainException('Resultado ausente o ambiguo.');
+ if(!preg_match('/TMI_BRIDGE_V1_BEGIN\n([^\n]+)\nTMI_BRIDGE_V1_END/u',$text,$b)||!preg_match('/TMI_RESULT_V1_BEGIN\n([^\n]+)\nTMI_RESULT_V1_END/u',$text,$m))throw new DomainException('Resultado incompleto.');
+ $bridge=json_decode($b[1],true,8,JSON_THROW_ON_ERROR);$receipt=json_decode($m[1],true,8,JSON_THROW_ON_ERROR);$h=$r['document_handoff'];
+ foreach(['issued_at','expires_at','stage','documents','authorization_hash'] as $key)if(($bridge[$key]??null)!==$h[$key])throw new DomainException('Ficha modificada.');
+ if(($bridge['schema']??null)!==1||($bridge['reference']??null)!=='TMI-'.$r['id']||($bridge['state']??null)!=='manual_confirmation_required'||($bridge['folder']??null)!==($r['drive_job']['folder']??null)||($bridge['evidence_ref']??null)!==($r['preparation_authorization']['evidence_ref']??null))throw new DomainException('Ficha no coincide.');
+ if(($receipt['schema']??null)!==1||($receipt['reference']??null)!=='TMI-'.$r['id']||($receipt['stage']??null)!==$h['stage']||($receipt['issued_at']??null)!==$h['issued_at']||($receipt['authorization_hash']??null)!==$h['authorization_hash']||($receipt['state']??null)!=='completed'||!is_int($receipt['completed_at']??null)||$receipt['completed_at']<$h['issued_at']||$receipt['completed_at']>$h['expires_at']||$receipt['completed_at']>$now||($receipt['documents']??null)!==$h['documents'])throw new DomainException('Resultado no corresponde al trabajo.');
+ // Receipt is a completion signal, not a consent grant or a quality approval.
+ return $receipt;
+}
+function tmiSyncDetectOne():array{
+ if(PHP_SAPI!=='cli')throw new DomainException('Cola privada requerida.');
+ $r=tmiLiveLedgerStore(function(array &$rows){foreach($rows as $row)if(tmiSyncHandoffEligible($row,time())&&($row['document_handoff']['next_poll_at']??0)<=time())return $row;return null;});
+ if($r===null)return ['status'=>'empty'];
+ $id=$r['id'];$h=$r['document_handoff'];$kind=$h['stage'];
+ try{
+ $token=tmiDriveAccess();$getMeta=fn(string $doc)=>tmiDriveRequest($token,'GET','/files/'.rawurlencode(tmiDriveId($doc)).'?'.http_build_query(['fields'=>'id,mimeType,trashed,shared,driveId,parents,appProperties']));
+ $f=tmiDriveId($r['drive_job']['documents']['01']??'');
+ tmiSyncCompletionReceipt($r,$getMeta($f),tmiDocsRequest($token,$f),time());
+ $docs=[];foreach($h['documents'] as $slot=>$doc)$docs[$slot]=tmiSyncTarget($r,(string)$slot,$getMeta($doc),tmiDocsRequest($token,$doc));
+ tmiLiveLedgerStore(function(array &$rows)use($r,$id,$kind,$docs){foreach($rows as &$fresh)if($fresh['id']===$id){
+ if($fresh!==$r||!tmiSyncHandoffEligible($fresh,time()))throw new DomainException('Expediente cambiado.');
+ if($kind==='preliminary')$fresh['preparation_job']=['completed_at'=>time(),'status'=>'preliminar','source'=>'chatgpt_manual','documents'=>$docs];
+ else $fresh=tmiSyncFinalTransition($fresh,$docs,time());
+ $fresh['document_handoff']['registered_at']=time();return;
+ }throw new DomainException('Reserva no encontrada.');});
+ return ['status'=>'registered_for_review'];
+ }catch(Throwable $e){
+ tmiLiveLedgerStore(function(array &$rows)use($id,$h){foreach($rows as &$row)if($row['id']===$id&&($row['document_handoff']??null)===$h){$row['document_handoff']['next_poll_at']=time()+300;return;}});
+ return ['status'=>'waiting_or_review'];
+ }
+}
 function tmiSyncRender(string $id,string $csrf):void{
  tmiReviewAdminRequire();
  echo '<section class="admin"><h2>Sincronizar trabajo documental</h2>';
@@ -84,5 +130,10 @@ function tmiSyncSelfTest():int{
  $bad=$r;$bad['report_review']['delivery']=['state'=>'attempted'];$reject(fn()=>tmiSyncFinalTransition($bad,$changed,4));
  $bad=$r;$bad['report_review']['state']='delivered';$reject(fn()=>tmiSyncFinalTransition($bad,$changed,4));
  $bad=$r;$bad['preparation_authorization']['withdrawn']=true;$reject(fn()=>tmiSyncFinalTransition($bad,$changed,4));
+ $r['document_handoff']=['stage'=>'final','issued_at'=>10,'expires_at'=>910,'authorization_hash'=>hash('sha256',json_encode($r['preparation_authorization'],JSON_THROW_ON_ERROR)),'documents'=>['03'=>'fixture-report-123','04'=>'fixture-diary-123','06'=>'fixture-prayer-123']];
+ $ok(tmiSyncHandoffEligible($r,20));$ok(!tmiSyncHandoffEligible($r,1511));
+ $bad=$r;$bad['preparation_authorization']['withdrawn']=true;$ok(!tmiSyncHandoffEligible($bad,20));
+ $bad=$r;$bad['document_handoff']['registered_at']=21;$ok(!tmiSyncHandoffEligible($bad,22));
+ $bad=$r;$bad['document_handoff']['documents']['03']='wrong-report-123';$ok(!tmiSyncHandoffEligible($bad,20));
  return $n;
 }
