@@ -29,6 +29,7 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
             tmiCommercialCsrf($_SESSION,$post('csrf'));
             if($step==='checkout'&&$post('action')==='begin'){
                 if(isset($_SESSION['binding']))$redirect('return');
+                tmiCommercialRate('checkout');
                 $id=tmiCommercialSessionReference($_SESSION,time());
                 $country=null;foreach(tmiLiveCountries() as $c)if($c['code']===$post('country_code')){$country=$c;break;}
                 if(!$country)throw new DomainException('País no válido.');
@@ -43,6 +44,7 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
                 }
             }
             if($step==='return'&&$post('action')==='resume_order'){
+                tmiCommercialRate('resume');
                 if($existing===null||$existing['status']!=='held'||isset($existing['order'])||($existing['expires']??0)<=time()||!is_int($_SESSION['checkout_created_at']??null)||time()-$_SESSION['checkout_created_at']>1200)throw new DomainException('No hay retención recuperable.');
                 if(($existing['contract_hash']??null)!==hash('sha256',tmiLiveContractSnapshot($legal)))throw new DomainException('Condiciones modificadas.');
                 // Same reference and idempotency key, never a new independent order.
@@ -50,6 +52,7 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
                 tmiCommercialSessionBind($_SESSION,$r,time());$redirect('payment');
             }
             if($step==='return'&&$post('action')==='capture'){
+                tmiCommercialRate('capture');
                 $token=$post('token');tmiCommercialReceipt($_SESSION,$token,time());
                 tmiLiveReturnExecute($_SESSION['binding'],$token);$redirect('return');
             }
