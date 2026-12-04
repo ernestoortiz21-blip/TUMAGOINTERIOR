@@ -90,14 +90,16 @@ function tmiLiveAppointmentWithdrawRequest(array &$rows,string $id,int $now):voi
     }
     throw new DomainException('No existe una solicitud pendiente.');
 }
-// Pilot-only execution until commercial cancellation notices and refunds are ready.
+// Explicit cancellation; financial state remains independent.
 function tmiLiveCancelPrepare(array &$rows,string $id,int $now):void{
     foreach($rows as &$r)if($r['id']===$id){
         $p=$r['appointment_request']??[];
-        if($r['status']!=='paid'||($r['pilot_one_euro']??false)!==true||($p['state']??null)!=='pending_review'||($p['action']??null)!=='cancel_provider'||($r['appointment_status']??'scheduled')!=='scheduled'||($p['old_start']??null)!==$r['start']||($p['old_end']??null)!==$r['end']||($r['google_event']??null)!=='tmilive'.$id||!isset($r['pilot_notifications_stopped_at']))throw new DomainException('Cancelación del piloto no autorizada.');
+        if($r['status']!=='paid'||($p['state']??null)!=='pending_review'||!in_array($p['action']??null,['cancel_provider','cancel_customer'],true)||($r['appointment_status']??'scheduled')!=='scheduled'||($p['old_start']??null)!==$r['start']||($p['old_end']??null)!==$r['end']||($r['google_event']??null)!=='tmilive'.$id)throw new DomainException('Cancelación no autorizada.');
+        if(($r['pilot_one_euro']??false)===true&&!isset($r['pilot_notifications_stopped_at']))throw new DomainException('Detén primero los avisos del piloto.');
         if(isset($r['cancellation_in_progress']))return;
-        tmiLiveAppointmentRule($r,'cancel_provider',$now);
-        foreach($r['notification_jobs']??[] as $job)if(in_array($job['status']??null,['pending','attempted'],true))throw new DomainException('Hay avisos pendientes o en curso.');
+        tmiLiveAppointmentRule($r,$p['action'],$p['requested_at']);
+        if($r['start']<=$now)throw new DomainException('Cita iniciada; revisión manual.');
+        foreach($r['notification_jobs']??[] as $job)if(($job['status']??null)==='attempted')throw new DomainException('Hay avisos en curso.');
         $r['cancellation_in_progress']=$now;
         return;
     }
@@ -105,9 +107,12 @@ function tmiLiveCancelPrepare(array &$rows,string $id,int $now):void{
 }
 function tmiLiveCancelFinish(array &$r,int $now):void{
     if(!isset($r['cancellation_in_progress'])||$r['status']!=='paid')throw new DomainException('Cancelación no iniciada.');
-    $r['appointment_history'][]=['action'=>'cancel_provider','at'=>$now,'request'=>$r['appointment_request']];
+    $r['appointment_history'][]=['action'=>$r['appointment_request']['action'],'at'=>$now,'request'=>$r['appointment_request']];
     $r['appointment_status']='cancelled';$r['calendar_status']='cancelled_verified';
-    $r['refund_review']='pending';$r['cancellation_notice']='pilot_suppressed';
+    $r['refund_review']='pending';
+    foreach($r['notification_jobs']??[] as $type=>$job)if(($job['status']??null)==='pending')$r['notification_jobs'][$type]['status']='skipped';
+    $r['cancellation_notice']=($r['pilot_one_euro']??false)===true?'pilot_suppressed':'pending';
+    if($r['cancellation_notice']==='pending')$r['notification_jobs']['cancel']=['status'=>'pending','due'=>$now];
     $r['cancelled_appointment_at']=$now;
     unset($r['meet'],$r['appointment_request'],$r['cancellation_in_progress']);
 }
