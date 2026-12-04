@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+// Private review controller: read-only provider calls; no PDF export or email.
+if(!defined('DIR_PRIVATE')||!function_exists('tmiReportReviewTransition')||!function_exists('tmiDocsRequest')){http_response_code(404);exit;}
+function tmiReviewAdminRequire():void{
+ if(session_status()!==PHP_SESSION_ACTIVE||!tmiAdminSessionFresh($_SESSION,time()))throw new DomainException('Acceso privado requerido.');
+}
+function tmiReviewAdminTarget(array $r,array $meta,array $doc):string{
+ if(!tmiReportReviewEligible($r))throw new DomainException('Sesion realizada y consentimiento documentado requeridos.');
+ $id=tmiDriveId($r['drive_job']['documents']['03']??'');
+ $folder=tmiDriveId($r['drive_job']['folder']??'');
+ if(($meta['id']??null)!==$id||($meta['mimeType']??null)!=='application/vnd.google-apps.document'||($meta['trashed']??null)!==false||($meta['shared']??null)!==false||isset($meta['driveId'])||($meta['parents']??null)!==[$folder]||($meta['appProperties']['tmi_ref']??null)!=='TMI-'.$r['id']||($meta['appProperties']['tmi_slot']??null)!=='03'||($doc['documentId']??null)!==$id)throw new DomainException('Informe privado no confirmado.');
+ $rev=$doc['revisionId']??null;if(!is_string($rev))throw new DomainException('Revision no disponible.');
+ tmiReportReviewRevision($rev);return $rev;
+}
+function tmiReviewAdminRead(string $id):array{
+ tmiReviewAdminRequire();
+ if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia invalida.');
+ $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
+ if(!tmiReportReviewEligible($r))throw new DomainException('Sesion realizada y consentimiento documentado requeridos.');
+ $docId=tmiDriveId($r['drive_job']['documents']['03']??'');$token=tmiDriveAccess();
+ $meta=tmiDriveRequest($token,'GET','/files/'.rawurlencode($docId).'?'.http_build_query(['fields'=>'id,mimeType,trashed,shared,driveId,parents,appProperties']));
+ $doc=tmiDocsRequest($token,$docId);
+ $rev=tmiReviewAdminTarget($r,$meta,$doc);
+ return ['id'=>$id,'document'=>$docId,'revision'=>$rev,'hash'=>tmiReportReviewRevision($rev),'record'=>$r['report_review']??[],'authorization'=>$r['preparation_authorization']];
+}
+function tmiReviewAdminApply(array $snapshot,array $fresh,string $action,array $evidence,int $now):array{
+ if(($snapshot['id']??null)!==($fresh['id']??null)||($snapshot['document']??null)!==($fresh['drive_job']['documents']['03']??null)||($snapshot['record']??[])!==($fresh['report_review']??[])||($snapshot['authorization']??null)!==($fresh['preparation_authorization']??null))throw new DomainException('El expediente ha cambiado; vuelve a revisarlo.');
+ return tmiReportReviewTransition($fresh,$action,$snapshot['document'],$snapshot['revision'],$evidence,$now);
+}
+function tmiReviewAdminSave(string $id,string $action,string $expected,array $evidence):void{
+ tmiReviewAdminRequire();
+ if(!in_array($action,['submit','approve'],true)||!preg_match('/^[a-f0-9]{64}$/D',$expected))throw new DomainException('Accion no permitida.');
+ $snap=tmiReviewAdminRead($id);
+ if(!hash_equals($snap['hash'],$expected))throw new DomainException('El documento ha cambiado; abre de nuevo la revision.');
+ tmiLiveLedgerStore(function(array &$rows)use($id,$action,$snap,$evidence){
+  foreach($rows as &$row)if($row['id']===$id){$row['report_review']=tmiReviewAdminApply($snap,$row,$action,$evidence,time());return;}
+  throw new DomainException('Reserva no encontrada.');
+ });
+}
+function tmiReviewAdminRender(string $id,string $csrf):void{
+ tmiReviewAdminRequire();
+ echo '<section class="admin"><h2>Revision del informe</h2><p>No se enviaran correos desde esta pantalla.</p>';
+ try{
+ $s=tmiReviewAdminRead($id);$old=$s['record'];$same=($old['revision_hash']??null)===$s['hash'];
+ echo '<p><a target="_blank" rel="noopener noreferrer" href="https://docs.google.com/document/d/'.rawurlencode($s['document']).'/edit">Abrir informe en Google Docs</a></p>';
+ echo '<p>Version consultada: '.tmiPreviewH(substr($s['hash'],0,12)).'</p>';
+ if(!$same&&isset($old['revision_hash']))echo '<p>El informe ha cambiado. La aprobacion anterior no es aplicable.</p>';
+ if(($old['state']??null)==='delivered'){echo '<p>Entrega registrada; no se permite repetir.</p></section>';return;}
+ $action=$same&&($old['state']??null)==='pending_review'?'approve':'submit';
+ if($same&&in_array($old['state']??null,['approved','pdf_ready'],true))echo '<p>Aprobacion vigente en la version consultada. Envio bloqueado.</p>';
+ else{
+ echo '<form method="post" action="?step=expedientes"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'">';
+ if($action==='submit')echo '<label>Referencia de la fuente autorizada<input class="field" name="source_ref" required minlength="8" maxlength="160" pattern="[A-Za-z0-9_-]+"></label><label><input type="checkbox" name="session_verified" value="1" required> He comprobado la fuente de sesion y su autorizacion especifica.</label><label><input type="checkbox" name="consent_verified" value="1" required> He verificado el consentimiento vigente para el tratamiento de la sesion y sus datos.</label><button name="action" value="report_submit">Presentar a revision</button>';
+ else echo '<label><input type="checkbox" name="quality_checked" value="1" required> He comprobado identidad, diez apartados, fidelidad a la sesion, dos oraciones, seis afirmaciones, confidencialidad y ausencia de diagnosticos.</label><label><input type="checkbox" name="reader_confirmed" value="1" required> Apruebo el contenido de esta version concreta del informe.</label><button name="action" value="report_approve">Registrar aprobacion</button>';
+ echo '</form>';
+ }
+ }catch(Throwable $e){echo '<p>No se pudo verificar el informe privado y su autorizacion. Revisa el expediente o la conexion Drive.</p>';}
+ echo '<p><a href="?step=expedientes">Volver a expedientes</a></p></section>';
+}
+function tmiReviewAdminSelfTest():int{
+ $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'folder'=>'folder-fixture-123','documents'=>['03'=>'report-fixture-123']]];
+ $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
+ $m=['id'=>'report-fixture-123','mimeType'=>'application/vnd.google-apps.document','trashed'=>false,'shared'=>false,'parents'=>['folder-fixture-123'],'appProperties'=>['tmi_ref'=>'TMI-'.$r['id'],'tmi_slot'=>'03']];
+ $doc=['documentId'=>$m['id'],'revisionId'=>'revision-fixture-1'];
+ $n=0;$reject=function(callable $f)use(&$n){try{$f();}catch(DomainException $e){$n++;return;}throw new LogicException('Unsafe review admin operation');};
+ if(tmiReviewAdminTarget($r,$m,$doc)!==$doc['revisionId'])throw new LogicException('Target mismatch');$n++;
+ foreach([['shared'=>true],['parents'=>['wrong-folder']],['trashed'=>true],['appProperties'=>['tmi_ref'=>'TMI-'.$r['id'],'tmi_slot'=>'02']]] as $bad)$reject(fn()=>tmiReviewAdminTarget($r,array_replace($m,$bad),$doc));
+ $reject(fn()=>tmiReviewAdminTarget($r,$m,array_replace($doc,['documentId'=>'wrong-doc'])));
+ $s=['id'=>$r['id'],'document'=>$m['id'],'revision'=>$doc['revisionId'],'record'=>[],'authorization'=>$r['preparation_authorization']];
+ $e=['session_verified'=>true,'consent_verified'=>true,'source_ref'=>'FIXTURE-SESSION'];
+ $next=tmiReviewAdminApply($s,$r,'submit',$e,2);
+ if($next['state']!=='pending_review')throw new LogicException('Submit mismatch');$n++;
+ $bad=$r;$bad['report_review']=$next;$reject(fn()=>tmiReviewAdminApply($s,$bad,'submit',$e,3));
+ $bad=$r;$bad['preparation_authorization']['withdrawn']=true;$reject(fn()=>tmiReviewAdminApply($s,$bad,'submit',$e,3));
+ return $n;
+}
