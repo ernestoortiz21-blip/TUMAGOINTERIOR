@@ -18,7 +18,7 @@ define('TMI_ZONES',$allZones);
 unset($allZones,$tz,$parts);
 const SERVICES=['tarot'=>['Tarot evolutivo',90], 'registros'=>['Registros akáshicos',90], 'umbral'=>['El Umbral de un Nuevo Ciclo',60]];
 const TMI_SERVICE_PRICES_CENTS=['tarot'=>3000,'registros'=>6500,'umbral'=>6000];
-function tmiPreviewLocal(int $stamp,string $zone,string $format='H:i'):string{
+function tmiPreviewLocal(int $stamp,string $zone,string $format='h:i A'):string{
     return (new DateTimeImmutable('@'.$stamp))->setTimezone(new DateTimeZone($zone))->format($format);
 }
 function tmiPreviewPrivateMode(string $file,int $mode):bool{
