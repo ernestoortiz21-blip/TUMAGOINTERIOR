@@ -34,7 +34,7 @@ function tmiReportTransportSmtp(array $cfg,array $payload):bool{
 }
 function tmiReportTransportSelfTest():int{
  $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','consultant'=>['email'=>'synthetic@tumagointerior.es'],'drive_job'=>['completed_at'=>1,'documents'=>['03'=>'report-fixture-123']]];
- $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
+ $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true,'delivery'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
  $rev='revision-fixture-1';$bytes="%PDF-1.4\nfixture\n%%EOF\n";$hash=tmiReportPdfHash($bytes);$rh=tmiReportReviewRevision($rev);
  $r['report_review']=['state'=>'pdf_ready','document'=>'report-fixture-123','revision_hash'=>$rh,'pdf_sha256'=>$hash,'pdf_export'=>['revision_hash'=>$rh,'pdf_sha256'=>$hash,'size'=>strlen($bytes)]];
  $r['report_review']['delivery']=tmiReportDeliveryPlan($r,$rev,$hash,$bytes,$r['consultant']['email'],'FIXTURE-DELIVERY',true,1);
