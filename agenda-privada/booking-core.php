@@ -29,16 +29,33 @@ function tmiPreviewValidDate(string $d):bool{
     $v=DateTimeImmutable::createFromFormat('!Y-m-d',$d);
     return $v!==false&&$v->format('Y-m-d')===$d&&$d>=date('Y-m-d',strtotime('+1 day'))&&$d<=date('Y-m-d',strtotime('+30 days'));
 }
+// Shared schedule for all services, anchored to mainland Spain local time.
 function tmiPreviewIntervals(string $d):array{
-    $w=(int)(new DateTimeImmutable($d))->format('N');
-    return $w===7?[]:($w===6?[['10:00','12:00']]:[['10:00','12:00'],['14:00','16:00'],['18:00','20:00']]);
+    $w=(int)(new DateTimeImmutable($d,new DateTimeZone('Europe/Madrid')))->format('N');
+    return $w<=5?[['14:00','16:00'],['16:00','18:00'],['18:00','20:00']]:[];
 }
 function tmiPreviewSlots(string $d,int $duration):array{
-    if(!tmiPreviewValidDate($d))return [];
-    $out=[];
+    if(!tmiPreviewValidDate($d)||$duration<=0)return [];
+    $out=[];$zone=new DateTimeZone('Europe/Madrid');
     foreach(tmiPreviewIntervals($d) as [$from,$to]){
-        $a=strtotime("$d $from");$b=strtotime("$d $to");
-        for($t=$a;$t+$duration*60<=$b;$t+=1800)$out[]=['start'=>$t,'end'=>$t+$duration*60];
+        $a=(new DateTimeImmutable("$d $from",$zone))->getTimestamp();
+        $b=(new DateTimeImmutable("$d $to",$zone))->getTimestamp();
+        if($a+$duration*60<=$b)$out[]=['start'=>$a,'end'=>$a+$duration*60];
     }
     return $out;
+}
+function tmiScheduleSelfTest():int{
+    $n=0;$zone=new DateTimeZone('Europe/Madrid');
+    $day=new DateTimeImmutable('tomorrow',$zone);
+    for($i=0;$i<7;$i++){
+        $d=$day->modify("+$i days");$date=$d->format('Y-m-d');$weekday=(int)$d->format('N')<=5;
+        foreach(SERVICES as $service){
+            $slots=tmiPreviewSlots($date,$service[1]);
+            $times=array_map(fn($s)=>tmiPreviewLocal($s['start'],'Europe/Madrid','H:i'),$slots);
+            if($times!==($weekday?['14:00','16:00','18:00']:[]))throw new LogicException('Schedule start times');
+            foreach($slots as $s)if($s['end']-$s['start']!==$service[1]*60)throw new LogicException('Schedule duration');
+            $n++;
+        }
+    }
+    return $n;
 }
