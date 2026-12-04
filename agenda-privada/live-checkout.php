@@ -18,6 +18,8 @@ function tmiLiveCheckoutInsert(array &$rows,array $r,array $busy,int $now):array
     $rows[]=$r;tmiLiveLedgerValidate($rows);return $r;
 }
 function tmiLiveCheckoutBegin(array $post,string $id):array{
+    // Successful pilot retained for reconciliation; no new charge until commercial release.
+    if(!defined('TMI_NEW_PILOT_ALLOWED')||TMI_NEW_PILOT_ALLOWED!==true)throw new DomainException('Piloto finalizado. No se admiten nuevos cobros de prueba.');
     tmiLiveTransportPermit(tmiLiveTransportConfig());
     if(!defined('TMI_LIVE_LEGAL_VERSION'))throw new DomainException('Publicación legal pendiente.');
     $now=time();$f=tmiLiveFormValidate($post,$now,false);
