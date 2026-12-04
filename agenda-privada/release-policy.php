@@ -28,7 +28,9 @@ function tmiPublicReleaseAllowed(array $p):bool{
 }
 function tmiReleasePolicySelfTest():int{
     $p=['retention_reviewed'=>true,'processors_reviewed'=>true,'privacy_reviewed'=>true,'consumer_rights_reviewed'=>true,'tax_reviewed'=>true,'security_reviewed'=>true,'integration_reviewed'=>true,'migration_reviewed'=>true,'public_enabled'=>true];
-    if(count(array_filter(tmiReleasePolicyChecks($p)))!==8||tmiPublicReleaseAllowed($p))throw new LogicException('Release lock');
+    $codeApproved=defined('TMI_PUBLIC_CONTROLLER_APPROVED')&&TMI_PUBLIC_CONTROLLER_APPROVED===true;
+    if(count(array_filter(tmiReleasePolicyChecks($p)))!==8||tmiPublicReleaseAllowed($p)!==$codeApproved)throw new LogicException('Release lock');
+    if(tmiPublicReleaseAllowed(array_replace($p,['public_enabled'=>false]))||tmiPublicReleaseAllowed([]))throw new LogicException('Private release gate');
     $n=2;foreach(array_keys($p) as $k){if($k==='public_enabled')continue;$bad=$p;$bad[$k]='true';if(count(array_filter(tmiReleasePolicyChecks($bad)))!==7||tmiPublicReleaseAllowed($bad))throw new LogicException('Invalid review accepted');$n++;}
     return $n;
 }
