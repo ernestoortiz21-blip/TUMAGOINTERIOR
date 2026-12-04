@@ -35,6 +35,7 @@ function tmiLiveNotificationSelfTest():int{
     $r=['id'=>str_repeat('a',24),'environment'=>'live','service'=>'tarot','price_cents'=>3000,'status'=>'paid','capture'=>'CAPTURE1234','start'=>$now+172800,'end'=>$now+178200,'meet'=>'https://meet.google.com/abc-defg-hij','consultant'=>['name'=>'Prueba <nombre>','email'=>'consultante@example.invalid','zone'=>'Europe/Madrid']];
     $n=0;$check=function(bool $v)use(&$n){if(!$v)throw new LogicException('Notification test failed');$n++;};
     $reject=function(callable $fn)use(&$n){try{$fn();}catch(DomainException $e){$n++;return;}throw new LogicException('Invalid notification accepted');};
+    $r['contract_snapshot']='Condiciones simuladas';$r['contract_hash']=hash('sha256',$r['contract_snapshot']);$r['policy_version']='test';$r['policy_accepted_at']=$now;
     $p=tmiLiveNotificationPlan($r,$now);
     $check($p['confirm']['due']===$now);$check($p['24h']['due']===$r['start']-86400);$check($p['1h']['due']===$r['start']-3600);
     $check(tmiLiveNotificationPlan($r,$r['start']-1800)['24h']['status']==='skipped');
