@@ -81,6 +81,7 @@ function tmiConsentBridgePublish(string $id,bool $verified):void{
  foreach($rows as &$r)if($r['id']===$id){
  $payload=tmiConsentBridgeWrite($r);
  if(($payload['state']??null)!=='manual_confirmation_required')throw new DomainException('No existe una tarea autorizada pendiente.');
+ $r['document_handoff']=['stage'=>$payload['stage'],'issued_at'=>$payload['issued_at'],'expires_at'=>$payload['expires_at'],'authorization_hash'=>$payload['authorization_hash'],'documents'=>$payload['documents'],'nonce'=>bin2hex(random_bytes(16))];
  return;
  }throw new DomainException('Reserva no encontrada.');
  });
