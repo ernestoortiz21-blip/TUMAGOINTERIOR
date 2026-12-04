@@ -49,6 +49,9 @@ require_once __DIR__.'/drive-resources.php';
 require_once __DIR__.'/drive-resource-store.php';
 require_once __DIR__.'/drive-picker-view.php';
 require_once __DIR__.'/drive-admin.php';
+require_once __DIR__.'/consultant-expedient.php';
+require_once __DIR__.'/drive-worker.php';
+require_once __DIR__.'/drive-queue.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -134,6 +137,10 @@ try{
 try{tmiCommercialReleaseBoot();}catch(Throwable $e){}
 // CLI only: no web route can trigger automatic mail. Same private storage and sandbox guard.
 if(PHP_SAPI==='cli'){
+    if(($argv[1]??'')==='--drive-queue'){
+        try{echo json_encode(tmiDriveQueueRun(),JSON_THROW_ON_ERROR)."\n";exit(0);}
+        catch(Throwable $e){fwrite(STDERR,"Cola Drive bloqueada o no disponible.\n");exit(1);}
+    }
     if(($argv[1]??'')==='--smtp-live-queue'){
         try{
             $result=['recovery'=>tmiLiveRecoveryRun()];
