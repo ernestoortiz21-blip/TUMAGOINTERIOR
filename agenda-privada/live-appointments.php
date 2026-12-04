@@ -37,6 +37,24 @@ function tmiLiveAppointmentRecordOutcome(array &$rows,string $id,string $action,
     }
     throw new DomainException('Reserva no encontrada.');
 }
+// Stop future pilot notifications without changing financial or calendar state.
+function tmiLivePilotStopNotifications(array &$rows,string $id,int $now):void{
+    foreach($rows as &$r)if($r['id']===$id){
+        if($r['status']!=='paid'||($r['pilot_one_euro']??false)!==true)throw new DomainException('Solo se permite detener avisos de un piloto pagado.');
+        foreach($r['notification_jobs']??[] as $type=>$job)if(($job['status']??null)==='pending')$r['notification_jobs'][$type]['status']='skipped';
+        $r['pilot_notifications_stopped_at']=$now;
+        return;
+    }
+    throw new DomainException('Reserva no encontrada.');
+}
+function tmiLiveAppointmentAdminTest():int{
+    $now=2000000000;$id=str_repeat('a',24);
+    $r=['id'=>$id,'status'=>'paid','pilot_one_euro'=>true,'capture'=>'CAPTURE1234','start'=>$now+172800,'end'=>$now+178200,'notification_jobs'=>['confirm'=>['status'=>'accepted'],'24h'=>['status'=>'pending'],'1h'=>['status'=>'attempted']]];
+    $rows=[$r];tmiLivePilotStopNotifications($rows,$id,$now);
+    if($rows[0]['notification_jobs']['24h']['status']!=='skipped'||$rows[0]['notification_jobs']['1h']['status']!=='attempted'||$rows[0]['notification_jobs']['confirm']['status']!=='accepted'||$rows[0]['capture']!==$r['capture']||$rows[0]['status']!=='paid')throw new LogicException('Pilot notification stop failed');
+    $rows=[$r];unset($rows[0]['pilot_one_euro']);try{tmiLivePilotStopNotifications($rows,$id,$now);}catch(DomainException $e){return 6;}
+    throw new LogicException('Commercial notification stop accepted');
+}
 function tmiLiveAppointmentSelfTest():int{
     $now=2000000000;
     $r=['id'=>str_repeat('a',24),'environment'=>'live','service'=>'tarot','price_cents'=>3000,'status'=>'paid','capture'=>'CAPTURE1234','start'=>$now+172800,'end'=>$now+178200];
