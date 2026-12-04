@@ -8,6 +8,7 @@ $tests=['tmiLiveContractSelfTest','tmiLiveLedgerSelfTest','tmiLiveAvailabilitySe
 $failed=0;$total=0;
 foreach($tests as $test){try{$n=$test();$total+=$n;echo $test.': '.$n." OK\n";}catch(Throwable $e){$failed++;fwrite(STDERR,$test.': '.get_class($e)." FAILED\n");}}
 foreach(['Asia/Kathmandu','Pacific/Chatham','Africa/Nairobi','America/Bogota','Europe/Madrid','UTC'] as $zone)if(!isset(TMI_ZONES[$zone])){$failed++;fwrite(STDERR,"Missing timezone\n");}
+try{$total+=tmiScheduleSelfTest();echo "Schedule: OK\n";}catch(Throwable $e){$failed++;fwrite(STDERR,"Schedule regression\n");}
 $timeCases=[
  ['2026-12-05T00:00:00Z','UTC','12:00 AM'],
  ['2026-12-05T12:00:00Z','UTC','12:00 PM'],
