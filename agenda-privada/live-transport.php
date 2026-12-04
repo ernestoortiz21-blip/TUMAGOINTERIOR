@@ -64,6 +64,10 @@ function tmiLiveTransportPost(array $r,string $operation):array{
     return $request($spec['path'],['Authorization: Bearer '.$token,'Content-Type: application/json','PayPal-Request-Id: '.$spec['request_id'],'Prefer: return=representation'],$spec['body']);
 }
 function tmiLiveTransportGet(string $order):array{
+    return tmiLiveTransportRead('orders',$order);
+}
+function tmiLiveTransportRead(string $kind,string $order):array{
+    $prefix=match($kind){'orders'=>'/v2/checkout/orders/','captures'=>'/v2/payments/captures/','refunds'=>'/v2/payments/refunds/',default=>throw new DomainException('Consulta incorrecta.')};
     // Read-only reconciliation remains available when new payments are disabled.
     $cfg=tmiLiveTransportConfig();
     if(!preg_match('/^[A-Z0-9]{8,40}$/D',$order))throw new DomainException('Orden incorrecta.');
@@ -87,7 +91,7 @@ function tmiLiveTransportGet(string $order):array{
     };
     $token=$request('/v1/oauth2/token',[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>'grant_type=client_credentials',CURLOPT_HTTPHEADER=>['Accept: application/json','Content-Type: application/x-www-form-urlencoded'],CURLOPT_HTTPAUTH=>CURLAUTH_BASIC,CURLOPT_USERPWD=>$cfg['paypal_client_id'].':'.$cfg['paypal_client_secret']])['access_token']??null;
     if(!is_string($token)||$token===''||preg_match('/[\r\n]/',$token))throw new RuntimeException('Live token invalid');
-    return $request('/v2/checkout/orders/'.$order,[CURLOPT_HTTPGET=>true,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$token,'Accept: application/json']]);
+    return $request($prefix.$order,[CURLOPT_HTTPGET=>true,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$token,'Accept: application/json']]);
 }
 function tmiLiveTransportSelfTest():int{
     $n=0;
