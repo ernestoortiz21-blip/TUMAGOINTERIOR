@@ -11,6 +11,12 @@ define('TMI_AGENDA_INTERNAL',true);
 require_once __DIR__.'/../agenda-privada/booking-core.php';
 require_once __DIR__.'/../agenda-privada/live-form.php';
 require_once __DIR__.'/../agenda-privada/live-countries.php';
+$step=is_string($_GET['step']??null)?$_GET['step']:'';
+if(in_array($step,['checkout','payment','return'],true)){
+    require_once __DIR__.'/commercial-controller.php';
+    tmiPublicCommercialRoute($step,$method);
+}
+
 $descriptions=[
 'tarot'=>['Una sesión de reflexión y autoconocimiento a través del tarot.','/tarot-online/'],
 'registros'=>['Un espacio de exploración espiritual y reflexión personal.','/#servicios'],
