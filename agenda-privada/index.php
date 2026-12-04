@@ -257,6 +257,23 @@ try{
             $_SESSION['flash']='Ficha ficticia validada. Selecciona fecha y hora para vincularla a una reserva Sandbox.';
             tmiPreviewRedirect(date('Y-m-d',strtotime('+1 day')),$svc);
         }
+        if($action==='live_order_rejected_review'){
+            $step='live-admin';
+            $id=tmiPreviewInput('id');
+            if($id!=='a7bd5b582a6ae5902b540c6e'||tmiPreviewInput('reviewed')!=='1')throw new DomainException('Confirma la revisión del rechazo.');
+            $cfg=tmiLiveTransportConfig();
+            if($cfg['payments_enabled']!==false)throw new DomainException('Desactiva los cobros antes de cerrar el rechazo.');
+            tmiLiveLedgerStore(function(array &$rows)use($id,$cfg){
+                $r=tmiLiveFind($rows,$id);
+                if($r['order']!=='3XA7256341676333L'||($r['pilot_one_euro']??false)!==true||$r['status']!=='capture_pending')throw new DomainException('Orden no apta.');
+                $fresh=tmiLiveTransportGet($r['order']);
+                if(($fresh['status']??null)==='COMPLETED'){tmiLiveFinalize($rows,$id,$fresh,$cfg['merchant_id'],time());return;}
+                tmiLiveMarkRejected($rows,$id,$fresh,$cfg['merchant_id'],time(),'admin_422_review');
+            });
+            unset($_SESSION['live_checkout_id'],$_SESSION['live_return_binding'],$_SESSION['live_form_draft']);
+            $_SESSION['flash']='Revisión de PayPal completada. Consulta el estado registrado: rechazo archivado o pago conciliado. No se ha iniciado otro cobro.';
+            tmiPreviewRedirect('','','book','live-admin');
+        }
         if($action==='live_order_archive_missing'){
             $step='live-admin';
             $id=tmiPreviewInput('id');
@@ -670,7 +687,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.22</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.23</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -768,6 +785,7 @@ $rs=tmiLiveReturnState($rr,time());
 if($rs['state']==='confirmed'){echo '<h3>¡Tu encuentro está confirmado!</h3><p><a href="'.tmiPreviewH($rr['meet']).'" rel="noreferrer">Acceder a Google Meet</a></p>';}
 elseif($rs['paid'])echo '<h3>Pago verificado</h3><p>Estamos preparando tu enlace. No repitas el pago.</p>';
 elseif($rs['state']==='review')echo '<p>Pago en revisión. No repitas el pago.</p>';
+elseif(($rr['closure_reason']??null)==='pilot_payer_rejected')echo '<p>Pago rechazado por PayPal. No se confirmó la cita. Contacta con el administrador antes de repetir el pago.</p>';
 elseif($rs['state']==='expired')echo '<p>Retención caducada. Si has autorizado un pago, contacta con nosotros antes de repetirlo.</p>';
 else echo '<p>Pago pendiente de verificar.</p>';
 if($rs['mail_accepted'])echo '<p>Correo aceptado por el servidor de envío.</p>';
@@ -830,6 +848,8 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <p>Estado de cita: <?=tmiPreviewH(is_string($lr['appointment_status']??null)?$lr['appointment_status']:'Sin resultado registrado')?></p><p>Consultante: <?=tmiPreviewH(is_string($lc['name']??null)?$lc['name']:'No registrado')?><br>Correo: <?=tmiPreviewH(is_string($lc['email']??null)?$lc['email']:'No registrado')?></p>
 <?php if(isset($lr['order'])):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><button class="secondary" name="action" value="live_order_inspect">Consultar estado real en PayPal</button></form><?php if($lr['status']==='order_created'&&($lr['pilot_one_euro']??false)===true):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><button class="primary" name="action" value="live_order_resume">Recuperar enlace de pago de 1 €</button></form><?php endif;?><?php if($lr['status']==='order_created'):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><label class="consent"><input type="checkbox" required> Confirmo el cierre local de esta referencia sin pago.</label><button class="secondary" name="action" value="live_order_close">Cerrar referencia local sin cobro</button></form><?php endif;?><?php endif;?>
 <?php if($lr['id']==='53fda9313306fbe0b120d3e2'&&$lr['status']==='order_created'&&($lr['expires']??PHP_INT_MAX)<=time()):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><label class="consent"><input type="checkbox" name="reviewed" value="1" required> He revisado la actividad de PayPal y no identifico un cobro de esta orden. Entiendo que el archivo local no equivale a una anulación ni a una prueba definitiva de ausencia de cobro.</label><button class="secondary" name="action" value="live_order_archive_missing">Archivar orden antigua no localizable</button></form><?php endif;?>
+<?php if($lr['id']==='a7bd5b582a6ae5902b540c6e'&&$lr['status']==='capture_pending'):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><label class="consent"><input type="checkbox" name="reviewed" value="1" required> He comprobado el error PAYER_CANNOT_PAY (debug ca136a4e8bb8d) y la actividad de PayPal.</label><button class="secondary" name="action" value="live_order_rejected_review">Resolver captura rechazada</button></form><?php endif;?>
+<?php if(($lr['closure_reason']??null)==='pilot_payer_rejected'):?><p>Pago rechazado por PayPal. Horario liberado; no se ha confirmado la cita.</p><?php endif;?>
 <p>Orden: <?=tmiPreviewH($lr['order']??'Pendiente')?><br>Captura: <?=tmiPreviewH($lr['capture']??'Pendiente')?></p>
 <p>Condiciones: <?=tmiPreviewH(is_string($lr['policy_version']??null)?$lr['policy_version']:'No registradas')?><?php if(is_int($lr['policy_accepted_at']??null)):?> · <?=tmiPreviewH(tmiPreviewLocal($lr['policy_accepted_at'],'Europe/Madrid','d/m/Y H:i'))?><?php endif;?></p>
 <p>Calendario: <?=tmiPreviewH(is_string($lr['calendar_status']??null)?$lr['calendar_status']:'Pendiente')?><?php if(is_string($lr['meet']??null)&&tmiGoogleMeetValid($lr['meet'])):?> · <a href="<?=tmiPreviewH($lr['meet'])?>" target="_blank" rel="noopener noreferrer">Abrir Meet</a><?php endif;?></p>
