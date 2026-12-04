@@ -1,2 +1,17 @@
-// Use only time zones offered by the server, once per authenticated session.
-document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('tz-form');const s=document.getElementById('tz');if(!f||!s||f.dataset.auto!=='1')return;try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;const match=Array.from(s.options).find(o=>o.value===z);if(match&&z!==s.value){s.value=z;f.requestSubmit();}}catch(e){/* Manual selector remains available. */}});
+// Use browser zone on booking screens; never change timestamps or admin schedule.
+document.addEventListener('DOMContentLoaded',()=>{
+ const supported=document.getElementById('booking-zone-supported');
+ if(!supported)return;
+ const ids=new Map(Array.from(supported.options,o=>[o.value,o.textContent]));
+ const aliases={'America/Buenos_Aires':'America/Argentina/Buenos_Aires','Asia/Calcutta':'Asia/Kolkata','Asia/Katmandu':'Asia/Kathmandu','Europe/Kiev':'Europe/Kyiv','Etc/UTC':'UTC','Etc/GMT':'UTC'};
+ const current=document.body.dataset.bookingZone;
+ let zone=current;
+ try{const detected=Intl.DateTimeFormat().resolvedOptions().timeZone;zone=ids.has(aliases[detected])?aliases[detected]:ids.has(detected)?detected:current;}catch(e){}
+ if(document.body.dataset.bookingView!=='admin'&&zone&&zone!==current){
+  const u=new URL(location.href);u.searchParams.set('tz',zone);location.replace(u.href);return;
+ }
+ if(document.body.dataset.bookingView==='admin')zone=current;
+ document.querySelectorAll('[data-auto-zone]').forEach(el=>{el.value=zone;});
+ const country=document.getElementById('cc'),phone=document.getElementById('cp');
+ if(country&&phone){let old=country.selectedOptions[0]?.dataset.prefix||'';const sync=()=>{const next=country.selectedOptions[0]?.dataset.prefix||'';if(!next)return;let v=phone.value.trim();if(old&&v.startsWith(old))v=v.slice(old.length).trim();else if(v.startsWith('+'))return;phone.value=next+' '+v;old=next;};country.addEventListener('change',sync);if(!phone.value)sync();}
+});
