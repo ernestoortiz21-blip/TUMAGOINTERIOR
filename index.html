@@ -422,6 +422,41 @@ body{background:#fff;color:var(--light)}
 @media(min-width:651px) and (max-width:850px){.umbral-star-emblem{width:24px}}
 @media(max-width:650px){.umbral-star-emblem{position:relative;left:auto;top:auto;transform:none;width:34px;justify-self:center;order:0;margin:6px auto 4px}.umbral-copy{order:1}}
 
+
+/* Refinamiento visual: jerarquía tipográfica compacta y esquinas suaves. */
+:root{--radius-card:20px;--radius-control:12px;--radius-image:16px}
+h1{font-size:clamp(2.7rem,5.25vw,5.2rem);line-height:1.12}
+h2{font-size:clamp(1.85rem,3.15vw,3rem);line-height:1.18}
+h3{font-size:1.42rem;line-height:1.22}
+.hero h1{font-size:clamp(2.7rem,5.25vw,5.2rem);margin:20px 0}
+.service h3{font-size:1.68rem}
+.umbral-banner .umbral-title{font-size:clamp(2rem,4vw,3.5rem)}
+.blog-announcement h2{font-size:clamp(1.65rem,4.2vw,2.1rem)}
+.modal-top h2{font-size:clamp(1.18rem,2vw,1.65rem)}
+.portrait-label>span:last-child{font-size:1.4rem}
+.service,.booking-option,.reel-card,.opinion-form,.published-opinions,.quote-art,.booking form,.blog-announcement,.umbral-banner{border-radius:var(--radius-card)}
+.umbral-banner,.reel-card,.portrait-hero,.gallery-stage{overflow:hidden}
+.portrait-hero,.about-photo,.gallery-stage,.practice-photos .photo-tone,.umbral-photo{border-radius:var(--radius-image)}
+.about-photo img,.about-photo .photo-tone,.umbral-photo img,.practice-photos img{border-radius:calc(var(--radius-image) - 6px)}
+.portrait-hero::after{border-radius:calc(var(--radius-image) - 6px)}
+.blog-announcement::before,.quote-art::before{border-radius:calc(var(--radius-card) - 7px)}
+.btn,.menu,.umbral-cta,.conversion-link,.session-duration,.gallery-expand,.field input,.field select,.opinion-form input:not([type=radio]):not([type=checkbox]),.opinion-form select,.opinion-form textarea{border-radius:var(--radius-control)}
+.gallery-thumb,.gallery-thumb img{border-radius:8px}
+#booking-modal,#gallery-lightbox{border-radius:var(--radius-card)}
+.reel-player,.reel-player .instagram-media,.reel-player iframe{border-radius:0 0 var(--radius-image) var(--radius-image)!important}
+.faq details{border-radius:8px}
+.mobile-reserve .btn,.mobile-reserve a{border-radius:var(--radius-control)}
+@media(max-width:650px){
+ .hero h1{font-size:clamp(2.45rem,9.5vw,3.55rem);margin:16px 0}
+ h2{font-size:clamp(1.7rem,6.6vw,2.3rem)}
+ h3{font-size:1.3rem}
+ .service h3{font-size:1.5rem}
+ .umbral-banner .umbral-title{font-size:clamp(1.95rem,7.8vw,2.75rem)}
+ .blog-announcement h2{font-size:1.7rem}
+ .site-header .nav.open{left:10px;right:10px;border-radius:0 0 16px 16px}
+ .site-header .nav a{border-radius:7px}
+ #booking-modal{border-radius:16px 16px 0 0}
+}
 </style>
 <link rel="stylesheet" href="https://assets.calendly.com/assets/external/widget.css">
 <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
