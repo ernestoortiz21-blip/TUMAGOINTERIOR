@@ -14,24 +14,24 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
     $get=fn(string $k)=>is_string($_GET[$k]??null)?$_GET[$k]:'';
     $post=fn(string $k)=>is_string($_POST[$k]??null)?$_POST[$k]:'';
     $redirect=function(string $to)use($embedQuery):never{header('Location: /reservas/?step='.$to.$embedQuery,true,303);exit;};
-    $error='';$body='';$summary='';$draft=[];$zone='Europe/Madrid';
+    $error='';$body='';$summary='';$draft=[];$zone='Europe/Madrid';$stage='session';
     $card=function(string $service,int $start,int $end,string $zone,string $amount)use($h):string{
         return '<aside class="summary"><img class="session-emblem" src="/assets/umbral-emblema.webp" width="64" height="64" alt=""><p class="eyebrow">TU SESIÓN</p><h2>'.$h(SERVICES[$service][0]).'</h2><div class="session-meta"><p>'.$h((string)SERVICES[$service][1]).' minutos · Google Meet</p><p>'.$h(tmiPreviewLocal($start,$zone,'d/m/Y h:i A')).' – '.$h(tmiPreviewLocal($end,$zone,'d/m/Y h:i A')).'</p><p>'.$h(TMI_ZONES[$zone]).'</p></div><div class="price"><strong>'.$h($amount).' €</strong></div></aside>';
     };
     try{
-        tmiCommercialPermit();tmiCommercialSessionStart();
+        $stage='configuration';tmiCommercialPermit();$stage='session';tmiCommercialSessionStart();$stage='legal';
         $legal=tmiLiveLegalConfig();
         if(($legal['approved']??false)!==true||!defined('TMI_LIVE_LEGAL_VERSION')||TMI_LIVE_LEGAL_VERSION!==$legal['terms_version'])throw new DomainException('Condiciones comerciales pendientes.');
         // Reattach a persisted order after a lost response, without creating or capturing anything.
-        $existing=tmiCommercialSessionRow($_SESSION);
+        $stage='reservation_lookup';$existing=tmiCommercialSessionRow($_SESSION);
         if($existing!==null&&!empty($existing['order']))tmiCommercialRecoverBinding($_SESSION,$existing,time());
         if($method==='GET'&&$step==='checkout'&&isset($_SESSION['binding']))$redirect('return');
         if($method==='POST'){
-            if(($_SERVER['HTTP_ORIGIN']??'')!=='https://tumagointerior.es')throw new DomainException('Origen no válido.');
-            tmiCommercialCsrf($_SESSION,$post('csrf'));
+            $stage='origin';if(($_SERVER['HTTP_ORIGIN']??'')!=='https://tumagointerior.es')throw new DomainException('Origen no válido.');
+            $stage='csrf';tmiCommercialCsrf($_SESSION,$post('csrf'));
             if($step==='checkout'&&$post('action')==='begin'){
                 if(isset($_SESSION['binding']))$redirect('return');
-                tmiCommercialRate('checkout');
+                $stage='rate_limit';tmiCommercialRate('checkout');$stage='form';
                 $id=tmiCommercialSessionReference($_SESSION,time());
                 $country=null;foreach(tmiLiveCountries() as $c)if($c['code']===$post('country_code')){$country=$c;break;}
                 if(!$country)throw new DomainException('País no válido.');
@@ -41,7 +41,7 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
                     $error='Revisa los datos del formulario. Comprueba el nombre, fecha, teléfono, correo y las condiciones.';
                 }
                 if($error===''){
-                $r=tmiCommercialBegin($data,$id,$post('contract_hash'));
+                $stage='begin_checkout';$r=tmiCommercialBegin($data,$id,$post('contract_hash'));$stage='bind_order';
                 tmiCommercialSessionBind($_SESSION,$r,time());$redirect('payment');
                 }
             }
@@ -64,7 +64,7 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
             $service=$error!==''?$post('service'):$get('service');$zone=$error!==''?$post('zone'):$get('zone');$start=$error!==''?$post('start'):$get('slot');$date=$error!==''?date('Y-m-d',(int)$start):$get('date');
             if(!isset(TMI_ZONES[$zone]))$zone='Europe/Madrid';
             if(!isset(SERVICES[$service])||!preg_match('/^[0-9]{9,10}$/D',$start))throw new DomainException('Selecciona un horario.');
-            $slots=tmiPublicAvailableSlots($service,$date);
+            $stage='availability';$slots=tmiPublicAvailableSlots($service,$date);
             if(!in_array(['start'=>(int)$start,'end'=>(int)$start+SERVICES[$service][1]*60],$slots,true))throw new DomainException('Horario no disponible.');
             $contract=tmiLiveContractSnapshot($legal);$hash=hash('sha256',$contract);
             $summary=$card($service,(int)$start,(int)$start+SERVICES[$service][1]*60,$zone,number_format(TMI_SERVICE_PRICES_CENTS[$service]/100,2,',','.'));
@@ -77,14 +77,14 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
             if((int)$start-time()<14*86400)$body.='<label class="tick"><input name="early_service" type="checkbox" value="1"'.(($draft['early_service']??'')==='1'?' checked':'').' required> Solicito expresamente el inicio anticipado del servicio y reconozco la pérdida del derecho de desistimiento tras su ejecución íntegra cuando proceda legalmente.</label>';
             $body.='<button class="button" type="submit">Continuar al pago</button></fieldset></form>';
         }elseif($step==='payment'){
-            $b=$_SESSION['binding']??[];$token=(string)($b['order']??'');$receipt=tmiCommercialReceipt($_SESSION,$token,time());
+            $stage='payment_page';$b=$_SESSION['binding']??[];$token=(string)($b['order']??'');$receipt=tmiCommercialReceipt($_SESSION,$token,time());
             $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$b['id']));
             if($receipt['state']!=='awaiting_payment'||$r['status']!=='order_created')$redirect('return');
             $cfg=tmiLiveTransportConfig();$sdk='https://www.paypal.com/sdk/js?'.http_build_query(['client-id'=>$cfg['paypal_client_id'],'currency'=>'EUR','intent'=>'capture','components'=>'buttons,funding-eligibility','enable-funding'=>'card','locale'=>'es_ES']);unset($cfg);
             header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.paypal.com https://www.paypalobjects.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com; connect-src 'self' https://*.paypal.com; form-action 'self' https://*.paypal.com; frame-ancestors ".($embedded?"'self'":"'none'")."; base-uri 'none'");
             $summary=$card($receipt['service'],$receipt['start'],$receipt['end'],$receipt['zone'],$receipt['amount']);
             $body='<h1>Finaliza tu reserva</h1><p>Elige tu método de pago. No almacenamos los datos de tu tarjeta.</p><div id="commercial-pay-sdk" data-order="'.$h($token).'" data-csrf="'.$h($_SESSION['csrf']).'" data-expires="'.$r['expires'].'"><div id="commercial-wallet"></div><div id="commercial-card"></div><p id="commercial-pay-status" role="status">Cargando métodos de pago…</p></div><script src="'.$h($sdk).'" defer></script><script src="/reservas/payment.js?v=2" defer></script><a class="button outline" href="/reservas/?step=return'.$embedQuery.'">Consultar estado</a>';
-        }elseif($step==='return'){
+        }elseif($step==='return'){$stage='reservation_status';
             if(!isset($_SESSION['binding'])&&$existing!==null&&$existing['status']==='held'&&($existing['expires']??0)>time()&&!isset($existing['order'])){
                 $zone=$existing['consultant']['zone']??'Europe/Madrid';if(!isset(TMI_ZONES[$zone]))$zone='Europe/Madrid';
                 $summary=$card($existing['service'],$existing['start'],$existing['end'],$zone,tmiLiveExpectedAmount($existing));
@@ -102,7 +102,7 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
             }
             $body.='<p><a href="/reservas/?step=withdrawal" target="_top">Desistir del contrato</a> · <a href="mailto:tumagointerior@tumagointerior.es">Contactar con Tu Mago Interior</a></p>';
         }else throw new DomainException('Ruta no disponible.');
-    }catch(Throwable $e){http_response_code(409);$body='<h1>No se pudo completar la solicitud</h1><p>Consulta el estado de tu reserva antes de repetir un pago.</p><a class="button" href="/reservas/?step=return'.$embedQuery.'">Consultar estado</a><p><a href="mailto:tumagointerior@tumagointerior.es">Contactar</a></p>';}
+    }catch(Throwable $e){http_response_code(409);$reason=match($e->getMessage()){'Origen no válido.'=>'origin','Solicitud no válida. Actualiza la página.'=>'csrf','Horario no disponible.','Horario no válido.'=>'slot','Live response uncertain','Live response invalid','Live token invalid'=>'provider','Referencia ya utilizada. No se creará otra orden.'=>'reference',default=>$stage};$incident=bin2hex(random_bytes(5));error_log('TMI booking incident='.$incident.' stage='.$stage.' reason='.$reason.' type='.get_class($e));$message=match($reason){'origin','csrf','session'=>'No se ha podido validar la sesión del navegador. Si has llegado desde una red social, abre la web directamente en Safari o Chrome.','slot'=>'El horario seleccionado ya no está disponible o no se ha podido validar.','provider'=>'No se ha podido confirmar la comunicación con el proveedor de pago.','rate_limit'=>'Se han realizado demasiados intentos. Espera antes de volver a intentarlo.',default=>'No se ha podido continuar con la reserva.'};$body='<h1>No se pudo completar la solicitud</h1><p>'.$h($message).'</p><p>Consulta el estado de tu reserva antes de repetir un pago.</p><a class="button" href="/reservas/?step=return'.$embedQuery.'">Consultar estado</a><p class="meta">Código de incidencia: '.$h($incident).' · '.$h($reason).'</p><p><a href="mailto:tumagointerior@tumagointerior.es">Contactar</a></p>';}
     $zoneMarkup='';if($step==='checkout'&&$method==='GET'&&$error===''){$zoneMarkup='<div id="booking-zone" hidden data-zone="'.$h($zone).'"></div><select id="booking-zone-supported" hidden disabled aria-hidden="true">';foreach(TMI_ZONES as $z=>$zn)$zoneMarkup.='<option value="'.$h($z).'">'.$h($zn).'</option>';$zoneMarkup.='</select><script src="/reservas/timezone.js?v=3" defer></script>';}
     echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tu reserva · Tu Mago Interior</title><link rel="stylesheet" href="/reservas/agenda.css?v=13"></head><body'.($embedded?' class="embedded-agenda"':'').'>'.$zoneMarkup.'<header><div class="wrap bar"><a class="brand" href="/"><img src="/assets/umbral-emblema.webp" width="48" height="48" alt=""><span>TU MAGO INTERIOR</span></a><a href="/">Volver a la web</a></div></header><main class="wrap commercial-main"><nav class="crumb"><span>01 / Servicio</span><span>02 / Fecha y hora</span><span class="'.($step==='checkout'?'step-current':'').'">03 / Tus datos</span><span class="'.($step==='payment'?'step-current':'').'">04 / Pago</span><span class="'.($step==='return'?'step-current':'').'">05 / Estado de reserva</span></nav>'.($summary!==''?'<section class="demo">'.$summary.'<div class="scheduler commercial-content">'.$body.'</div></section>':'<section class="scheduler commercial-content">'.$body.'</section>').'</main><script src="/reservas/commercial-form.js" defer></script></body></html>';exit;
 }
