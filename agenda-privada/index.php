@@ -670,7 +670,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.21</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.22</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -747,20 +747,13 @@ $pr=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,(string)($binding['id
 tmiLiveReturnBinding($binding,$pr,(string)($binding['order']??''),time());
 if($pr['status']!=='order_created'||($pr['expires']??0)<=time()||($pr['pilot_one_euro']??false)!==true||tmiLiveExpectedAmount($pr)!=='1.00')throw new DomainException('Orden no disponible.');
 $client=$cfg['paypal_client_id'];unset($cfg);
-$sdk='https://www.paypal.com/sdk/js?'.http_build_query(['client-id'=>$client,'currency'=>'EUR','intent'=>'capture','components'=>'buttons,card-fields,funding-eligibility','enable-funding'=>'card','locale'=>'es_ES']);
+$sdk='https://www.paypal.com/sdk/js?'.http_build_query(['client-id'=>$client,'currency'=>'EUR','intent'=>'capture','components'=>'buttons,funding-eligibility','enable-funding'=>'card','locale'=>'es_ES']);
 ?>
 <p><strong>1,00 EUR · Piloto privado real</strong></p><p>Selecciona PayPal o tarjeta. Esta orden está vinculada a tu reserva. No guardamos los datos de tu tarjeta. No utilices los enlaces de pago fijos para esta reserva.</p>
 <div id="tmi-pay-sdk" data-order="<?=tmiPreviewH($pr['order'])?>" data-csrf="<?=$csrf?>">
 <div id="tmi-wallet"></div><div id="tmi-card-button"></div>
-<div id="tmi-card-section" hidden><h3>Tarjeta de débito o crédito</h3>
-<label>Nombre del titular</label><div id="tmi-card-name"></div>
-<label>Número de tarjeta</label><div id="tmi-card-number"></div>
-<label>Caducidad</label><div id="tmi-card-expiry"></div>
-<label>Código de seguridad</label><div id="tmi-card-cvv"></div>
-<p>Al pagar con tarjeta, reconoces que PayPal tratará tus datos conforme a su <a href="https://www.paypal.com/es/legalhub/paypal/privacy-full" target="_blank" rel="noopener noreferrer">declaración de privacidad</a>.</p>
-<button type="button" class="primary" id="tmi-card-submit">Pagar 1,00 € con tarjeta</button></div>
 <p id="tmi-pay-status" role="status">Cargando métodos de pago…</p></div>
-<script src="<?=tmiPreviewH($sdk)?>" defer></script><script src="/agenda-privada/live-checkout-sdk.js" defer></script>
+<script src="<?=tmiPreviewH($sdk)?>" defer></script><script src="/agenda-privada/live-checkout-sdk.js?v=10922" defer></script>
 <p><a href="?step=live-admin">Consultar estado de la reserva</a></p>
 <?php }catch(Throwable $e){?><p>Orden no disponible. Consulta el registro antes de volver a pagar.</p><a href="?step=live-admin">Reservas reales</a><?php }?>
 </section>
