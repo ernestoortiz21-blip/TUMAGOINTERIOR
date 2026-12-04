@@ -255,6 +255,26 @@ try{
             $_SESSION['flash']='Ficha ficticia validada. Selecciona fecha y hora para vincularla a una reserva Sandbox.';
             tmiPreviewRedirect(date('Y-m-d',strtotime('+1 day')),$svc);
         }
+        if($action==='live_order_inspect'){
+            $step='live-admin';
+            $id=tmiPreviewInput('id');
+            if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia incorrecta.');
+            if(time()<($_SESSION['live_inspect_next']??0))throw new DomainException('Espera antes de repetir la consulta.');
+            $_SESSION['live_inspect_next']=time()+15;
+            $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
+            $cfg=tmiLiveTransportConfig();
+            if($cfg['payments_enabled']!==false)throw new DomainException('Desactiva payments_enabled antes de consultar el piloto pendiente.');
+            $order=tmiLiveTransportGet($r['order']??'');
+            $unit=tmiLiveOrderUnit($order,$r);
+            if(($unit['payee']['merchant_id']??null)!==($cfg['merchant_id']??null)||empty($cfg['merchant_id']))throw new DomainException('Comercio receptor no verificado.');
+            $status=$order['status']??'UNKNOWN';
+            if(!in_array($status,['CREATED','SAVED','APPROVED','VOIDED','COMPLETED','PAYER_ACTION_REQUIRED'],true))$status='UNKNOWN';
+            $caps=$unit['payments']['captures']??[];
+            $auths=$unit['payments']['authorizations']??[];
+            if(!is_array($caps)||!is_array($auths))throw new DomainException('Respuesta de pagos no verificable.');
+            $_SESSION['flash']='PayPal Live: '.$status.' · Capturas: '.count($caps).' · Autorizaciones: '.count($auths).' · Importe: '.tmiLiveExpectedAmount($r).' EUR. Consulta sin cobros ni cambios de estado.';
+            tmiPreviewRedirect('','','book','live-admin');
+        }
         if($action==='live_checkout_start'){
             $step='live-form';
             tmiLiveTransportPermit(tmiLiveTransportConfig());
@@ -583,7 +603,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.12</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.13</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -710,6 +730,7 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <div class="notice"><h3><?=tmiPreviewH(SERVICES[$lr['service']][0])?> · <?=tmiPreviewH($liveLabels[$lr['status']])?></h3>
 <p>Referencia: <?=tmiPreviewH($lr['id'])?><br>Madrid: <?=tmiPreviewH(tmiPreviewLocal($lr['start'],'Europe/Madrid','d/m/Y H:i'))?> – <?=tmiPreviewH(tmiPreviewLocal($lr['end'],'Europe/Madrid','H:i'))?><br>Importe: <?=tmiPreviewH(tmiLiveExpectedAmount($lr))?> EUR</p>
 <p>Estado de cita: <?=tmiPreviewH(is_string($lr['appointment_status']??null)?$lr['appointment_status']:'Sin resultado registrado')?></p><p>Consultante: <?=tmiPreviewH(is_string($lc['name']??null)?$lc['name']:'No registrado')?><br>Correo: <?=tmiPreviewH(is_string($lc['email']??null)?$lc['email']:'No registrado')?></p>
+<?php if(isset($lr['order'])):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><button class="secondary" name="action" value="live_order_inspect">Consultar estado real en PayPal</button></form><?php endif;?>
 <p>Orden: <?=tmiPreviewH($lr['order']??'Pendiente')?><br>Captura: <?=tmiPreviewH($lr['capture']??'Pendiente')?></p>
 <p>Condiciones: <?=tmiPreviewH(is_string($lr['policy_version']??null)?$lr['policy_version']:'No registradas')?><?php if(is_int($lr['policy_accepted_at']??null)):?> · <?=tmiPreviewH(tmiPreviewLocal($lr['policy_accepted_at'],'Europe/Madrid','d/m/Y H:i'))?><?php endif;?></p>
 <p>Calendario: <?=tmiPreviewH(is_string($lr['calendar_status']??null)?$lr['calendar_status']:'Pendiente')?><?php if(is_string($lr['meet']??null)&&tmiGoogleMeetValid($lr['meet'])):?> · <a href="<?=tmiPreviewH($lr['meet'])?>" target="_blank" rel="noopener noreferrer">Abrir Meet</a><?php endif;?></p>
