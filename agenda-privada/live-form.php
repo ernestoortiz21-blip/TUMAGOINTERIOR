@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // Private form rehearsal; never persists a Live reservation or contacts external services.
-if(!defined('DIR_PRIVATE')||!function_exists('tmiLiveSlotFree')){http_response_code(404);exit;}
+if(!defined('TMI_AGENDA_INTERNAL')||TMI_AGENDA_INTERNAL!==true||!defined('DIR_PRIVATE')){http_response_code(404);exit;}
 function tmiLiveFormValidate(array $p,int $now,bool $rehearsal=true):array{
     if(!$rehearsal&&!defined('TMI_LIVE_LEGAL_VERSION'))throw new DomainException('Condiciones definitivas pendientes.');
     $get=fn(string $k)=>is_string($p[$k]??null)?trim($p[$k]):'';
