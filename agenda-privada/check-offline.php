@@ -8,4 +8,12 @@ $tests=['tmiLiveContractSelfTest','tmiLiveLedgerSelfTest','tmiLiveAvailabilitySe
 $failed=0;$total=0;
 foreach($tests as $test){try{$n=$test();$total+=$n;echo $test.': '.$n." OK\n";}catch(Throwable $e){$failed++;fwrite(STDERR,$test.': '.get_class($e)." FAILED\n");}}
 foreach(['Asia/Kathmandu','Pacific/Chatham','Africa/Nairobi','America/Bogota','Europe/Madrid','UTC'] as $zone)if(!isset(TMI_ZONES[$zone])){$failed++;fwrite(STDERR,"Missing timezone\n");}
+$timeCases=[
+ ['2026-12-05T00:00:00Z','UTC','12:00 AM'],
+ ['2026-12-05T12:00:00Z','UTC','12:00 PM'],
+ ['2026-12-05T14:30:00Z','America/Bogota','09:30 AM'],
+ ['2026-12-05T14:30:00Z','Europe/Madrid','03:30 PM'],
+ ['2026-07-05T14:30:00Z','Europe/Madrid','04:30 PM'],
+ ['2026-12-05T20:30:00Z','Asia/Kathmandu','06/12/2026 02:15 AM']
+];foreach($timeCases as [$iso,$tz,$want]){if(tmiPreviewLocal(strtotime($iso),$tz,strlen($want)>8?'d/m/Y h:i A':'h:i A')!==$want){$failed++;fwrite(STDERR,"Booking time format regression\n");}else $total++;}
 echo "Cases: $total; failed suites: $failed\n";exit($failed?1:0);
