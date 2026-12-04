@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if(!defined('TMI_AGENDA_INTERNAL')||TMI_AGENDA_INTERNAL!==true){http_response_code(404);exit;}
 function tmiCommercialRateStep(array &$rows,string $key,string $kind,int $now):bool{
-    $limits=['availability'=>[60,300],'checkout'=>[8,1200],'capture'=>[12,300],'resume'=>[6,1200]];
+    $limits=['availability'=>[60,300],'checkout'=>[8,1200],'capture'=>[12,300],'resume'=>[6,1200],'withdrawal'=>[8,300]];
     if(!isset($limits[$kind])||!preg_match('/^[a-f0-9]{64}$/D',$key))throw new DomainException('Rate input');
     [$limit,$window]=$limits[$kind];
     foreach($rows as $k=>$v)if(!is_array($v)||!is_int($v['until']??null)||$v['until']<=$now)unset($rows[$k]);
