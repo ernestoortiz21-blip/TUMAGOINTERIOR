@@ -68,7 +68,13 @@ function tmiLiveTransportGet(string $order):array{
         try{
             if(!curl_setopt_array($ch,$opts+[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>25,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]))throw new RuntimeException('Live transport options');
             $raw=curl_exec($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
-            if($raw===false||$code<200||$code>=300)throw new RuntimeException('Live response uncertain');
+            if($raw===false)throw new DomainException('PayPal: no se pudo establecer la conexión de consulta.');
+            if($code<200||$code>=300){
+                $err=json_decode($raw,true);
+                $name=is_array($err)&&is_string($err['name']??null)&&preg_match('/^[A-Z_]{1,80}$/D',$err['name'])?$err['name']:'';
+                $stage=$path==='/v1/oauth2/token'?'autenticación':'consulta de orden';
+                throw new DomainException('PayPal '.$stage.': HTTP '.$code.($name!==''?' · '.$name:'').'. No se ha realizado ningún cobro.');
+            }
             $out=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
             if(!is_array($out))throw new RuntimeException('Live response invalid');
             return $out;
