@@ -436,9 +436,20 @@ try{
             $_SESSION['flash']='Formulario enviado correctamente.  '.SERVICES[$f['service']][0].' · '.number_format($f['price_cents']/100,2,',','.').' EUR. Sin reserva ni cobro.';
             tmiPreviewRedirect($date,$service,'book','live-form');
         }
+        if(in_array($action,['live_appointment_outcome','live_pilot_stop_notifications'],true)){
+            $step='live-admin';
+            $id=tmiPreviewInput('id');
+            if(!preg_match('/^[a-f0-9]{24}$/D',$id)||tmiPreviewInput('reviewed')!=='1')throw new DomainException('Confirma la operación administrativa.');
+            tmiLiveLedgerStore(function(array &$rows)use($action,$id){
+                if($action==='live_pilot_stop_notifications'){tmiLivePilotStopNotifications($rows,$id,time());return;}
+                tmiLiveAppointmentRecordOutcome($rows,$id,tmiPreviewInput('outcome'),time());
+            });
+            $_SESSION['flash']=$action==='live_pilot_stop_notifications'?'Avisos pendientes del piloto detenidos. El pago, calendario y mensajes ya enviados se conservan.':'Resultado de la cita registrado. El pago se conserva.';
+            tmiPreviewRedirect('','','book','live-admin');
+        }
         if($action==='live_appointment_test'){
             $step='paypal-live';
-            $n=tmiLiveAppointmentSelfTest();
+            $n=tmiLiveAppointmentSelfTest()+tmiLiveAppointmentAdminTest();
             $_SESSION['flash']='Gestión de citas Live: '.$n.' casos superados. Sin cambios de citas ni devoluciones reales.';
             tmiPreviewRedirect('','','book','paypal-live');
         }
@@ -698,7 +709,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.25</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.26</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -844,7 +855,7 @@ $sent=$_SESSION['live_form_success']??null;unset($_SESSION['live_form_success'])
 <?php if($pilot):?><label class="consent"><input type="checkbox" name="pilot_ack" value="1" required> Confirmo que esta prueba privada realizará un pago real de 1 EUR.</label><button class="primary" name="action" value="live_checkout_start" <?=!$lfAvailability?'disabled':''?>>Reservar y pagar 1,00 € · PayPal Live</button><?php else:?><button class="primary" name="action" value="live_form_preview" <?=!$lfAvailability?'disabled':''?>>Validar reserva de prueba · sin pago</button><?php endif;?></form><script src="/agenda-privada/live-form-ui.js" defer></script>
 <?php endif;endif;?></section>
 <?php elseif($view==='book'&&$step==='live-admin'):?>
-<section class="admin"><h2>Reservas de producción</h2><p><a class="secondary nextlink" href="?step=payment-links">Enlaces de pago PayPal · prueba privada</a></p><?php $resume=$_SESSION['live_resume_url']??null;unset($_SESSION['live_resume_url']);if(is_string($resume)&&tmiLiveTransportApproval($resume)):?><p class="notice"><a class="primary nextlink" href="<?=tmiPreviewH($resume)?>" rel="noreferrer">Continuar en PayPal Live · 1,00 €</a></p><?php endif;?><p class="fine">Registro Live independiente de Sandbox. Consulta privada de solo lectura; no modifica citas, pagos ni correos.</p>
+<section class="admin"><h2>Reservas de producción</h2><p><a class="secondary nextlink" href="?step=payment-links">Enlaces de pago PayPal · prueba privada</a></p><?php $resume=$_SESSION['live_resume_url']??null;unset($_SESSION['live_resume_url']);if(is_string($resume)&&tmiLiveTransportApproval($resume)):?><p class="notice"><a class="primary nextlink" href="<?=tmiPreviewH($resume)?>" rel="noreferrer">Continuar en PayPal Live · 1,00 €</a></p><?php endif;?><p class="fine">Registro Live independiente de Sandbox. Gestión privada de citas. Las acciones de resultado no modifican pagos ni devuelven dinero.</p>
 <?php
 $liveRows=null;
 try{$liveRows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);}
@@ -869,8 +880,12 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <p>Condiciones: <?=tmiPreviewH(is_string($lr['policy_version']??null)?$lr['policy_version']:'No registradas')?><?php if(is_int($lr['policy_accepted_at']??null)):?> · <?=tmiPreviewH(tmiPreviewLocal($lr['policy_accepted_at'],'Europe/Madrid','d/m/Y H:i'))?><?php endif;?></p>
 <p>Calendario: <?=tmiPreviewH(is_string($lr['calendar_status']??null)?$lr['calendar_status']:'Pendiente')?><?php if(is_string($lr['meet']??null)&&tmiGoogleMeetValid($lr['meet'])):?> · <a href="<?=tmiPreviewH($lr['meet'])?>" target="_blank" rel="noopener noreferrer">Abrir Meet</a><?php endif;?></p>
 <?php foreach(['confirm'=>'Confirmación','24h'=>'Recordatorio 24 h','1h'=>'Recordatorio 1 h'] as $jt=>$jl): $job=$lr['notification_jobs'][$jt]??[];?><p><?=tmiPreviewH($jl)?>: <?=tmiPreviewH(is_string($job['status']??null)?$job['status']:'No programado')?><?php if(is_int($job['due']??null)):?> · <?=tmiPreviewH(tmiPreviewLocal($job['due'],'Europe/Madrid','d/m/Y H:i'))?><?php endif;?></p><?php endforeach;?>
+<?php if($lr['status']==='paid'&&($lr['appointment_status']??'scheduled')==='scheduled'&&$lr['end']<=time()):?>
+<form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><label class="formlabel">Resultado de la sesión</label><select class="field" name="outcome" required><option value="">Selecciona</option><option value="completed">Realizada</option><option value="no_show">Inasistencia</option></select><label class="consent"><input type="checkbox" name="reviewed" value="1" required> Confirmo el resultado; no se realizará ninguna devolución.</label><button class="secondary" name="action" value="live_appointment_outcome">Guardar resultado</button></form>
+<?php endif;?>
+<?php if($lr['status']==='paid'&&($lr['pilot_one_euro']??false)===true&&!isset($lr['pilot_notifications_stopped_at'])):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><label class="consent"><input type="checkbox" name="reviewed" value="1" required> Detener los avisos pendientes de esta prueba; conservar el pago y el evento.</label><button class="secondary" name="action" value="live_pilot_stop_notifications">Detener avisos del piloto</button></form><?php elseif(isset($lr['pilot_notifications_stopped_at'])):?><p>Avisos pendientes del piloto detenidos.</p><?php endif;?>
 </div><?php endforeach;endif;?>
-<p class="fine">La reprogramación, cancelación de citas pagadas y devolución requieren operaciones coordinadas con calendario, notificaciones y PayPal. No están habilitadas en este panel.</p></section>
+<p class="fine">Los resultados se registran después de terminar la cita. La reprogramación, cancelación de citas pagadas y devolución requieren operaciones coordinadas con calendario, notificaciones y PayPal; todavía no están habilitadas.</p></section>
 <?php elseif($view==='book'&&$step==='legal'):?>
 <section class="admin"><h2>Condiciones de contratación y privacidad · Borrador privado</h2><div class="notice"><strong>No publicar todavía.</strong><p>Pendiente de completar identidad legal del prestador, NIF, domicilio, fiscalidad de precios, conservación de datos y garantías de proveedores. No constituye una política definitiva.</p></div>
 <?php try{$legal=tmiLiveLegalConfig();?><h3>Identificación del prestador · Vista privada</h3><dl><?php foreach(['brand'=>'Marca','holder'=>'Titular','nif'=>'Identificación fiscal','address'=>'Domicilio','postal_code'=>'Código postal','city'=>'Localidad','province'=>'Provincia','country'=>'País','email'=>'Contacto','tax_status'=>'Estado fiscal','terms_version'=>'Versión'] as $k=>$label):?><dt><?=tmiPreviewH($label)?></dt><dd><?=tmiPreviewH($legal[$k])?></dd><?php endforeach;?></dl><p>Configuración leída correctamente. Esta lectura no constituye aprobación legal.</p><?php unset($legal);}catch(Throwable $e){?><p class="notice">No se pudo validar el archivo legal privado. Comprueba los campos y permisos 600.</p><?php } ?>
