@@ -1,0 +1,1 @@
+(()=>{'use strict';const country=document.getElementById('commercial-country'),prefix=document.getElementById('commercial-prefix');if(!country||!prefix)return;const sync=()=>{prefix.textContent=country.selectedOptions[0]?.dataset.prefix||'';};country.addEventListener('change',sync);sync();})();
