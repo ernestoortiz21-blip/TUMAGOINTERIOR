@@ -13,6 +13,11 @@ function tmiReviewAdminTarget(array $r,array $meta,array $doc):string{
  $rev=$doc['revisionId']??null;if(!is_string($rev))throw new DomainException('Revision no disponible.');
  tmiReportReviewRevision($rev);return $rev;
 }
+function tmiReviewSynced(array $r,string $hash):bool{
+ $s=$r['report_sync']??[];
+ $a=$r['preparation_authorization']??[];
+ return tmiReportReviewEligible($r)&&($s['source']??null)==='chatgpt_manual'&&isset($s['registered_at'],$s['authorization_hash'],$r['meet_evidence']['document'])&&($s['notes']??null)===$r['meet_evidence']['document']&&($s['notes']??null)===($a['evidence_ref']??null)&&($s['documents']['03']['document']??null)===($r['drive_job']['documents']['03']??null)&&($s['documents']['03']['hash']??null)===$hash&&hash_equals(hash('sha256',json_encode($a,JSON_THROW_ON_ERROR)),(string)$s['authorization_hash']);
+}
 function tmiReviewAdminRead(string $id):array{
  tmiReviewAdminRequire();
  if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia invalida.');
@@ -22,10 +27,13 @@ function tmiReviewAdminRead(string $id):array{
  $meta=tmiDriveRequest($token,'GET','/files/'.rawurlencode($docId).'?'.http_build_query(['fields'=>'id,mimeType,trashed,shared,driveId,parents,appProperties']));
  $doc=tmiDocsRequest($token,$docId);
  $rev=tmiReviewAdminTarget($r,$meta,$doc);
+ if(!tmiReviewSynced($r,tmiReportReviewRevision($rev)))throw new DomainException('Sincronizacion vigente requerida.');
  return ['id'=>$id,'document'=>$docId,'revision'=>$rev,'hash'=>tmiReportReviewRevision($rev),'record'=>$r['report_review']??[],'authorization'=>$r['preparation_authorization']];
 }
 function tmiReviewAdminApply(array $snapshot,array $fresh,string $action,array $evidence,int $now):array{
  if(($snapshot['id']??null)!==($fresh['id']??null)||($snapshot['document']??null)!==($fresh['drive_job']['documents']['03']??null)||($snapshot['record']??[])!==($fresh['report_review']??[])||($snapshot['authorization']??null)!==($fresh['preparation_authorization']??null))throw new DomainException('El expediente ha cambiado; vuelve a revisarlo.');
+ if(!tmiReviewSynced($fresh,tmiReportReviewRevision($snapshot['revision'])))throw new DomainException('Sincronizacion vigente requerida.');
+ if($action==='submit'&&($evidence['source_ref']??null)!==($fresh['meet_evidence']['document']??null))throw new DomainException('Fuente no coincide con notas sincronizadas.');
  return tmiReportReviewTransition($fresh,$action,$snapshot['document'],$snapshot['revision'],$evidence,$now);
 }
 function tmiReviewAdminSave(string $id,string $action,string $expected,array $evidence):void{
@@ -86,7 +94,14 @@ function tmiReviewAdminSelfTest():int{
  foreach([['shared'=>true],['parents'=>['wrong-folder']],['trashed'=>true],['appProperties'=>['tmi_ref'=>'TMI-'.$r['id'],'tmi_slot'=>'02']]] as $bad)$reject(fn()=>tmiReviewAdminTarget($r,array_replace($m,$bad),$doc));
  $reject(fn()=>tmiReviewAdminTarget($r,$m,array_replace($doc,['documentId'=>'wrong-doc'])));
  $s=['id'=>$r['id'],'document'=>$m['id'],'revision'=>$doc['revisionId'],'record'=>[],'authorization'=>$r['preparation_authorization']];
+ $r['meet_evidence']=['document'=>'FIXTURE-SESSION'];
+ $r['preparation_authorization']['evidence_ref']='FIXTURE-SESSION';
+ $r['report_sync']=['source'=>'chatgpt_manual','registered_at'=>1,'notes'=>'FIXTURE-SESSION','authorization_hash'=>hash('sha256',json_encode($r['preparation_authorization'],JSON_THROW_ON_ERROR)),'documents'=>['03'=>['document'=>$m['id'],'hash'=>tmiReportReviewRevision($doc['revisionId'])]]];
+ $s['authorization']=$r['preparation_authorization'];
  $e=['session_verified'=>true,'consent_verified'=>true,'source_ref'=>'FIXTURE-SESSION'];
+ $bad=$r;unset($bad['report_sync']);$reject(fn()=>tmiReviewAdminApply($s,$bad,'submit',$e,2));
+ $bad=$r;$bad['report_sync']['documents']['03']['hash']=str_repeat('b',64);$reject(fn()=>tmiReviewAdminApply($s,$bad,'submit',$e,2));
+ $reject(fn()=>tmiReviewAdminApply($s,$r,'submit',array_replace($e,['source_ref'=>'WRONG-SOURCE']),2));
  $next=tmiReviewAdminApply($s,$r,'submit',$e,2);
  if($next['state']!=='pending_review')throw new LogicException('Submit mismatch');$n++;
  $bad=$r;$bad['report_review']=$next;$reject(fn()=>tmiReviewAdminApply($s,$bad,'submit',$e,3));
