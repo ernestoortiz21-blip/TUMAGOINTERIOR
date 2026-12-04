@@ -9,6 +9,8 @@ $method=$_SERVER['REQUEST_METHOD']??'GET';if(!in_array($method,['GET','POST'],tr
 date_default_timezone_set('Europe/Madrid');
 define('TMI_AGENDA_INTERNAL',true);
 require_once __DIR__.'/../agenda-privada/booking-core.php';
+require_once __DIR__.'/../agenda-privada/commercial-release.php';
+try{tmiCommercialReleaseBoot();}catch(Throwable $e){http_response_code(503);exit('Agenda temporalmente no disponible.');}
 require_once __DIR__.'/../agenda-privada/live-form.php';
 require_once __DIR__.'/../agenda-privada/live-countries.php';
 $step=is_string($_GET['step']??null)?$_GET['step']:'';
