@@ -9,3 +9,7 @@ Fecha: 2026-12-04, Europe/Madrid.
 
 ## Límites
 Estas evidencias acreditan la entrega de tres correos Sandbox y el diagnóstico indicado, no una contratación comercial pública completa. No se acredita la revisión legal, fiscal, de proveedores, restauración de copias ni el cierre efectivo de Calendly. No autoriza activar cobros ni modificar indicadores de aprobación. Mantener el bloqueo hasta cerrar requisitos y validar la interfaz comercial.
+
+## Validación de despliegue — 4 diciembre 2026, 13:04 Madrid
+El titular comunica 18/18 comprobaciones correctas en Hostinger, incluida la limitación de solicitudes. PayPal autenticación, Google eventos y disponibilidad, SMTP NOOP 465, contrato, flujo simulado, notificaciones, retorno, registro, reprogramación, cancelación, devoluciones, seguridad de sesión, bloqueo público, retención, contratación y sesión de consultante. La configuración muestra pagos desactivados y piloto cerrado. No se crearon órdenes, eventos ni correos en esta comprobación.
+GitHub Actions del commit 301cb346: 221 casos en 17 suites, cero fallos, lint PHP/JS correcto. La ejecución del commit fd2d6129 confirmó además los recorridos HTTP de vistas previas y redirecciones legacy. Estos resultados no sustituyen una prueba de contratación pública real, revisión de proveedores, aprobación legal/fiscal, prueba de restauración ni confirmación de cierre de Calendly. No marcar automáticamente los indicadores de revisión.
