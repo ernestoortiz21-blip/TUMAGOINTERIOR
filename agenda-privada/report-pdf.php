@@ -67,3 +67,66 @@ function tmiReportPdfSelfTest():int{
  $bad=$r;$bad['report_review']['document']='other-fixture';$reject(fn()=>tmiReportPdfPlan($bad,$rev,$rev,$bytes));
  return $n;
 }
+
+// Validate the exact stored artifact against the currently approved revision.
+function tmiReportPdfReviewArtifact(array $r,string $revision,string $expectedPdf,string $bytes):array{
+ $old=$r['report_review']??[];$p=$old['pdf_export']??[];
+ $hash=tmiReportReviewRevision($revision);
+ if(!tmiReportReviewEligible($r)||!in_array($old['state']??null,['approved','pdf_ready'],true)||($old['document']??null)!==($r['drive_job']['documents']['03']??null)||($old['revision_hash']??null)!==$hash||($p['revision_hash']??null)!==$hash||!preg_match('/^[a-f0-9]{64}$/D',$expectedPdf)||($p['pdf_sha256']??null)!==$expectedPdf||($p['size']??null)!==strlen($bytes)||!hash_equals($expectedPdf,tmiReportPdfHash($bytes)))throw new DomainException('PDF o aprobacion no vigentes.');
+ if($old['state']==='pdf_ready'&&($old['pdf_sha256']??null)!==$expectedPdf)throw new DomainException('PDF revisado no coincide.');
+ return $p;
+}
+function tmiReportPdfReadBytes(string $id,string $hash):string{
+ $path=tmiReportPdfPath($id,$hash);
+ if(is_link($path)||!is_file($path)||!tmiPreviewPrivateMode($path,0600))throw new DomainException('PDF privado no disponible.');
+ $bytes=file_get_contents($path,false,null,0,TMI_REPORT_PDF_MAX+1);
+ if(!is_string($bytes)||!hash_equals($hash,tmiReportPdfHash($bytes)))throw new DomainException('Integridad del PDF no confirmada.');
+ return $bytes;
+}
+function tmiReportPdfReviewedAction(string $id,string $expected,string $pdfHash,bool $approve,bool $visual):string{
+ tmiReviewAdminRequire();
+ if(!preg_match('/^[a-f0-9]{64}$/D',$expected)||!preg_match('/^[a-f0-9]{64}$/D',$pdfHash)||($approve&&!$visual))throw new DomainException('Confirmacion de PDF requerida.');
+ $s=tmiReviewAdminRead($id);
+ if(!hash_equals($s['hash'],$expected))throw new DomainException('El documento ha cambiado.');
+ return tmiLiveLedgerStore(function(array &$rows)use($id,$s,$pdfHash,$approve,$visual){
+ foreach($rows as &$r)if($r['id']===$id){
+  if(($r['report_review']??[])!==$s['record']||($r['preparation_authorization']??null)!==$s['authorization'])throw new DomainException('Expediente cambiado.');
+  $bytes=tmiReportPdfReadBytes($id,$pdfHash);
+  tmiReportPdfReviewArtifact($r,$s['revision'],$pdfHash,$bytes);
+  if($approve){
+   $r['report_review']=tmiReportReviewTransition($r,'pdf',$s['document'],$s['revision'],['visual_checked'=>$visual,'pdf_sha256'=>$pdfHash],time());
+   return '';
+  }
+  return $bytes;
+ }
+ throw new DomainException('Reserva no encontrada.');
+ });
+}
+function tmiReportPdfSendPrivate(string $bytes):never{
+ tmiReportPdfHash($bytes);
+ header('Content-Type: application/pdf');
+ header('Content-Disposition: attachment; filename="Estudio-Integral-del-Diseno-del-Alma.pdf"');
+ header('Content-Length: '.strlen($bytes));
+ header('Cache-Control: no-store, private, max-age=0');
+ header('X-Content-Type-Options: nosniff');
+ echo $bytes;exit;
+}
+function tmiReportPdfReviewSelfTest():int{
+ $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'documents'=>['03'=>'report-fixture-123']]];
+ $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
+ $rev='revision-fixture-1';$bytes="%PDF-1.4\nfixture\n%%EOF\n";$hash=tmiReportPdfHash($bytes);
+ $r['report_review']=['state'=>'approved','document'=>'report-fixture-123','revision_hash'=>tmiReportReviewRevision($rev),'pdf_export'=>['revision_hash'=>tmiReportReviewRevision($rev),'pdf_sha256'=>$hash,'size'=>strlen($bytes)]];
+ $n=0;$reject=function(callable $f)use(&$n){try{$f();}catch(DomainException $e){$n++;return;}throw new LogicException('Unsafe PDF review accepted');};
+ if(tmiReportPdfReviewArtifact($r,$rev,$hash,$bytes)!==$r['report_review']['pdf_export'])throw new LogicException('Artifact mismatch');$n++;
+ $reject(fn()=>tmiReportPdfReviewArtifact($r,'revision-fixture-2',$hash,$bytes));
+ $reject(fn()=>tmiReportPdfReviewArtifact($r,$rev,str_repeat('b',64),$bytes));
+ $reject(fn()=>tmiReportPdfReviewArtifact($r,$rev,$hash,str_replace('fixture','corrupt',$bytes)));
+ $bad=$r;$bad['preparation_authorization']['withdrawn']=true;$reject(fn()=>tmiReportPdfReviewArtifact($bad,$rev,$hash,$bytes));
+ $bad=$r;$bad['report_review']['state']='pending_review';$reject(fn()=>tmiReportPdfReviewArtifact($bad,$rev,$hash,$bytes));
+ $bad=$r;unset($bad['report_review']['pdf_export']);$reject(fn()=>tmiReportPdfReviewArtifact($bad,$rev,$hash,$bytes));
+ $bad=$r;$bad['appointment_status']='cancelled';$reject(fn()=>tmiReportPdfReviewArtifact($bad,$rev,$hash,$bytes));
+ $r['report_review']=tmiReportReviewTransition($r,'pdf','report-fixture-123',$rev,['visual_checked'=>true,'pdf_sha256'=>$hash],2);
+ if(tmiReportReviewStatus($r)!=='report_pdf_ready'||tmiReportPdfReviewArtifact($r,$rev,$hash,$bytes)!==$r['report_review']['pdf_export'])throw new LogicException('Reviewed artifact mismatch');$n++;
+ $bad=$r;$bad['report_review']['pdf_sha256']=str_repeat('b',64);$reject(fn()=>tmiReportPdfReviewArtifact($bad,$rev,$hash,$bytes));
+ return $n;
+}
