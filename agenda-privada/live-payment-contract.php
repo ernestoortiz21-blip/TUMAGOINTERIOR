@@ -12,7 +12,7 @@ function tmiLiveOrderPayload(array $reservation):array{
     $id=$reservation['id']??null;
     if(!is_string($id)||!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia incorrecta.');
     $amount=tmiLiveExpectedAmount($reservation);
-    return ['intent'=>'CAPTURE','purchase_units'=>[['reference_id'=>$id,'description'=>(($reservation['pilot_one_euro']??false)===true?'Prueba privada de reserva':SERVICES[$reservation['service']][0]),'amount'=>['currency_code'=>'EUR','value'=>$amount]]]];
+    return ['intent'=>'CAPTURE','purchase_units'=>[['reference_id'=>$id,'custom_id'=>$id,'invoice_id'=>'TMI-'.$id,'description'=>(($reservation['pilot_one_euro']??false)===true?'Prueba privada de reserva':SERVICES[$reservation['service']][0]),'amount'=>['currency_code'=>'EUR','value'=>$amount]]]];
 }
 function tmiLiveOrderUnit(array $order,array $reservation):array{
     $expected=tmiLiveOrderPayload($reservation);
