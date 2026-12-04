@@ -7,6 +7,7 @@ function tmiSessionText(mixed $v,int $max):string{
  return trim($v);
 }
 function tmiSessionRegister(array $input,array $authorization):array{
+ if(($authorization['withdrawn']??null)!==false)throw new DomainException('Consentimiento retirado o estado no verificable.');
  foreach(['transcription','ai_processing','sensitive_data'] as $key)if(($authorization[$key]??null)!==true)throw new DomainException('Autorización específica pendiente.');
  if(!is_string($authorization['evidence_ref']??null)||!preg_match('/^[A-Za-z0-9_-]{8,160}$/D',$authorization['evidence_ref']))throw new DomainException('Evidencia de consentimiento pendiente.');
  $ref=$input['reference']??null;
@@ -45,9 +46,11 @@ function tmiSessionIntegrate(array $draft,array $session,array $annotations):arr
 function tmiSessionSelfTest():int{
  $n=0;$check=function(bool $v)use(&$n){if(!$v)throw new LogicException('Session test failed');$n++;};
  $reject=function(callable $fn)use(&$n){try{$fn();}catch(DomainException $e){$n++;return;}throw new LogicException('Invalid session accepted');};
- $ref=str_repeat('a',24);$auth=['reference'=>$ref,'evidence_ref'=>'TEST-ONLY-001','transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true];
+ $ref=str_repeat('a',24);$auth=['reference'=>$ref,'evidence_ref'=>'TEST-ONLY-001','withdrawn'=>false,'transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true];
  $input=['reference'=>$ref,'source_ref'=>'fixture','date'=>'2026-12-04','completeness'=>'partial','segments'=>[['seconds'=>10,'speaker'=>'reader','text'=>'Reflexión de prueba.'],['seconds'=>20,'speaker'=>'unknown','text'=>'Inaudible','unclear'=>true]]];
  $session=tmiSessionRegister($input,$auth);$check(count($session['segments'])===2);
+ $bad=$auth;$bad['withdrawn']=true;$reject(fn()=>tmiSessionRegister($input,$bad));
+ $bad=$auth;unset($bad['withdrawn']);$reject(fn()=>tmiSessionRegister($input,$bad));
  $bad=$auth;$bad['ai_processing']=false;$reject(fn()=>tmiSessionRegister($input,$bad));
  $bad=$auth;$bad['reference']=str_repeat('b',24);$reject(fn()=>tmiSessionRegister($input,$bad));
  $draft=tmiSpiritualPreliminary('Alma Ejemplo Luz','1992-03-15','2026-12-04')['consultant_report'];$draft['reference']=$ref;
