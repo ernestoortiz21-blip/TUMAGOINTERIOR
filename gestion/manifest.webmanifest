@@ -1,0 +1,32 @@
+{
+  "id": "/gestion/",
+  "name": "Tu Mago Interior · Gestión",
+  "short_name": "Mi gestión",
+  "description": "Espacio privado de gestión de Tu Mago Interior",
+  "lang": "es",
+  "start_url": "/gestion/index.php",
+  "scope": "/gestion/",
+  "display": "standalone",
+  "background_color": "#f5f2eb",
+  "theme_color": "#f5f2eb",
+  "icons": [
+    {
+      "src": "/gestion/app-icon.php?size=192",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/gestion/app-icon.php?size=512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/tmi-emblema-original.webp",
+      "sizes": "any",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
+}
