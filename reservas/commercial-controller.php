@@ -8,6 +8,8 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
     try{$allowed=tmiPublicReleaseAllowed(tmiReleasePolicyConfig());}catch(Throwable $e){$allowed=false;}
     if(!$allowed){http_response_code(503);echo '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Agenda no disponible</title><link rel="stylesheet" href="/reservas/agenda.css?v=9"><main class="wrap intro"><h1>Agenda todavía no disponible</h1><p>La contratación directa permanece cerrada.</p><a class="button" href="/#reservar">Calendario actual</a></main></html>';exit;}
     // No implicit production authorization. The release flag remains undefined.
+    // Same-origin form POSTs must retain Origin; suppress referrers to external providers.
+    header('Referrer-Policy: same-origin');
     ini_set('display_errors','0');umask(0077);
     foreach(['legal-core','live-payment-contract','live-ledger','live-transport','google-calendar','live-availability','live-notifications','live-operations','live-calendar','live-checkout','live-return','commercial-checkout','commercial-session','public-availability'] as $module)require_once __DIR__.'/../agenda-privada/'.$module.'.php';
     $h=fn(string $s)=>htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
@@ -27,7 +29,11 @@ function tmiPublicCommercialRoute(string $step,string $method):never{
         if($existing!==null&&!empty($existing['order']))tmiCommercialRecoverBinding($_SESSION,$existing,time());
         if($method==='GET'&&$step==='checkout'&&isset($_SESSION['binding']))$redirect('return');
         if($method==='POST'){
-            $stage='origin';if(($_SERVER['HTTP_ORIGIN']??'')!=='https://tumagointerior.es')throw new DomainException('Origen no válido.');
+            $stage='origin';
+            $origin=$_SERVER['HTTP_ORIGIN']??'';$fetchSite=$_SERVER['HTTP_SEC_FETCH_SITE']??'';
+            // Accept an omitted/opaque Origin only with browser-confirmed same-origin metadata.
+            // CSRF validation below remains mandatory for every POST.
+            if($origin!=='https://tumagointerior.es'&&!((($origin==='')||($origin==='null'))&&$fetchSite==='same-origin'))throw new DomainException('Origen no válido.');
             $stage='csrf';tmiCommercialCsrf($_SESSION,$post('csrf'));
             if($step==='checkout'&&$post('action')==='begin'){
                 if(isset($_SESSION['binding']))$redirect('return');
