@@ -44,7 +44,7 @@ function tmiPayApproval(string $u):bool{
  return parse_url($u,PHP_URL_SCHEME)==='https'&&in_array(parse_url($u,PHP_URL_HOST),['www.sandbox.paypal.com','sandbox.paypal.com'],true)&&parse_url($u,PHP_URL_USER)===null&&parse_url($u,PHP_URL_PASS)===null&&parse_url($u,PHP_URL_PORT)===null;
 }
 function tmiPayCreate(array $r):array{
- $payload=['intent'=>'CAPTURE','purchase_units'=>[['reference_id'=>$r['id'],'description'=>'PRUEBA SANDBOX - '.SERVICES[$r['service']][0],'amount'=>['currency_code'=>'EUR','value'=>'1.00']]],'payment_source'=>['paypal'=>['experience_context'=>['shipping_preference'=>'NO_SHIPPING','user_action'=>'PAY_NOW','return_url'=>TMI_PAYPAL_RETURN.'&result=approved','cancel_url'=>TMI_PAYPAL_RETURN.'&result=cancelled']]]];
+ $payload=['intent'=>'CAPTURE','purchase_units'=>[['reference_id'=>$r['id'],'description'=>'PRUEBA SANDBOX - '.SERVICES[$r['service']][0],'amount'=>['currency_code'=>'EUR','value'=>'1.00']]],'application_context'=>['shipping_preference'=>'NO_SHIPPING','user_action'=>'PAY_NOW','return_url'=>TMI_PAYPAL_RETURN.'&result=approved','cancel_url'=>TMI_PAYPAL_RETURN.'&result=cancelled']];
  $o=tmiPayRequest('/v2/checkout/orders','POST',['Authorization: Bearer '.tmiPayToken(tmiPayConfig()),'Content-Type: application/json','PayPal-Request-Id: create-'.$r['id'],'Prefer: return=representation'],json_encode($payload,JSON_THROW_ON_ERROR));
  $id=$o['id']??'';if(!is_string($id)||!preg_match('/^[A-Z0-9]{8,40}$/D',$id))throw new RuntimeException('ORDER');
  foreach($o['links']??[] as $l)if(in_array($l['rel']??'',['approve','payer-action'],true)&&is_string($l['href']??null)&&tmiPayApproval($l['href']))return ['order'=>$id,'approval'=>$l['href']];
