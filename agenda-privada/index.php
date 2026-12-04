@@ -257,6 +257,27 @@ try{
             $_SESSION['flash']='Ficha ficticia validada. Selecciona fecha y hora para vincularla a una reserva Sandbox.';
             tmiPreviewRedirect(date('Y-m-d',strtotime('+1 day')),$svc);
         }
+        if($action==='live_order_archive_missing'){
+            $step='live-admin';
+            $id=tmiPreviewInput('id');
+            if($id!=='53fda9313306fbe0b120d3e2'||tmiPreviewInput('reviewed')!=='1')throw new DomainException('Confirma la revisión administrativa.');
+            $cfg=tmiLiveTransportConfig();
+            if($cfg['payments_enabled']!==false)throw new DomainException('Desactiva los cobros antes de archivar.');
+            tmiLiveLedgerStore(function(array &$rows)use($id){
+                foreach($rows as &$r)if($r['id']===$id){
+                    if($r['status']!=='order_created'||($r['pilot_one_euro']??false)!==true||tmiLiveExpectedAmount($r)!=='1.00'||($r['expires']??PHP_INT_MAX)>time()||isset($r['capture'])||$r['order']!=='3E8502346B5901422')throw new DomainException('Referencia no apta para archivo.');
+                    try{tmiLiveTransportGet($r['order']);}catch(DomainException $e){
+                        if($e->getMessage()!=='PayPal consulta de orden: HTTP 404 · RESOURCE_NOT_FOUND. No se ha realizado ningún cobro.')throw $e;
+                        $r['status']='cancelled';$r['closed_at']=time();$r['closure_reason']='pilot_missing_reviewed';$r['closure_paypal_status']='RESOURCE_NOT_FOUND';$r['manual_review_at']=time();$r['manual_review_note']='Administrador declara haber revisado actividad comercial; archivo local, no prueba de ausencia de cobro.';return;
+                    }
+                    throw new DomainException('La orden vuelve a estar disponible. Consulta su estado antes del cierre.');
+                }
+                throw new DomainException('Referencia no encontrada.');
+            });
+            unset($_SESSION['live_checkout_id'],$_SESSION['live_return_binding'],$_SESSION['live_form_draft']);
+            $_SESSION['flash']='Orden antigua archivada localmente por revisión administrativa y HTTP 404. Historial conservado; no se ha anulado ni reembolsado ningún pago.';
+            tmiPreviewRedirect('','','book','live-admin');
+        }
         if($action==='live_order_close'){
             $step='live-admin';
             $id=tmiPreviewInput('id');
@@ -649,7 +670,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.20</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.21</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -815,6 +836,7 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <p>Referencia: <?=tmiPreviewH($lr['id'])?><br>Madrid: <?=tmiPreviewH(tmiPreviewLocal($lr['start'],'Europe/Madrid','d/m/Y H:i'))?> – <?=tmiPreviewH(tmiPreviewLocal($lr['end'],'Europe/Madrid','H:i'))?><br>Importe: <?=tmiPreviewH(tmiLiveExpectedAmount($lr))?> EUR</p>
 <p>Estado de cita: <?=tmiPreviewH(is_string($lr['appointment_status']??null)?$lr['appointment_status']:'Sin resultado registrado')?></p><p>Consultante: <?=tmiPreviewH(is_string($lc['name']??null)?$lc['name']:'No registrado')?><br>Correo: <?=tmiPreviewH(is_string($lc['email']??null)?$lc['email']:'No registrado')?></p>
 <?php if(isset($lr['order'])):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><button class="secondary" name="action" value="live_order_inspect">Consultar estado real en PayPal</button></form><?php if($lr['status']==='order_created'&&($lr['pilot_one_euro']??false)===true):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><button class="primary" name="action" value="live_order_resume">Recuperar enlace de pago de 1 €</button></form><?php endif;?><?php if($lr['status']==='order_created'):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><label class="consent"><input type="checkbox" required> Confirmo el cierre local de esta referencia sin pago.</label><button class="secondary" name="action" value="live_order_close">Cerrar referencia local sin cobro</button></form><?php endif;?><?php endif;?>
+<?php if($lr['id']==='53fda9313306fbe0b120d3e2'&&$lr['status']==='order_created'&&($lr['expires']??PHP_INT_MAX)<=time()):?><form method="post" action="?step=live-admin"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="id" value="<?=tmiPreviewH($lr['id'])?>"><label class="consent"><input type="checkbox" name="reviewed" value="1" required> He revisado la actividad de PayPal y no identifico un cobro de esta orden. Entiendo que el archivo local no equivale a una anulación ni a una prueba definitiva de ausencia de cobro.</label><button class="secondary" name="action" value="live_order_archive_missing">Archivar orden antigua no localizable</button></form><?php endif;?>
 <p>Orden: <?=tmiPreviewH($lr['order']??'Pendiente')?><br>Captura: <?=tmiPreviewH($lr['capture']??'Pendiente')?></p>
 <p>Condiciones: <?=tmiPreviewH(is_string($lr['policy_version']??null)?$lr['policy_version']:'No registradas')?><?php if(is_int($lr['policy_accepted_at']??null)):?> · <?=tmiPreviewH(tmiPreviewLocal($lr['policy_accepted_at'],'Europe/Madrid','d/m/Y H:i'))?><?php endif;?></p>
 <p>Calendario: <?=tmiPreviewH(is_string($lr['calendar_status']??null)?$lr['calendar_status']:'Pendiente')?><?php if(is_string($lr['meet']??null)&&tmiGoogleMeetValid($lr['meet'])):?> · <a href="<?=tmiPreviewH($lr['meet'])?>" target="_blank" rel="noopener noreferrer">Abrir Meet</a><?php endif;?></p>
