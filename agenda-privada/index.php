@@ -206,7 +206,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','expedientes','drive','drive-picker','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links','commercial-preview','withdrawals'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['dashboard','details','receipt','payment','google','email','consultantes','expedientes','drive','drive-picker','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links','commercial-preview','withdrawals'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -242,7 +242,7 @@ try{
             $_SESSION['next']=time()+5;
             tmiAdminLoginLimit($secret);
             if(!hash_equals($secret,tmiPreviewInput('key')))throw new DomainException('Clave incorrecta.');
-            session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
+            session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect('','','book','dashboard');
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
         if($action==='consent_bridge_publish'){
@@ -863,13 +863,13 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
  .meta svg,.receiptmark{animation:tmi-icon-appear .95s ease-out both}
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
-@media(max-width:760px){.logo{margin-left:auto;margin-right:auto}}.time{display:flex;flex-direction:column;text-align:center;align-items:center}.timedate{display:block;font-size:11px;font-weight:400}</style><script src="/agenda-privada/timezone.js?v=4" defer></script></head><body data-booking-zone="<?=tmiPreviewH($zone)?>" data-booking-view="<?=tmiPreviewH($view)?>" data-booking-step="<?=tmiPreviewH($step)?>" data-booking-authed="<?=$authed?'1':'0'?>"><select id="booking-zone-supported" hidden disabled aria-hidden="true"><?php foreach(TMI_ZONES as $z=>$zn):?><option value="<?=tmiPreviewH($z)?>"><?=tmiPreviewH($zn)?></option><?php endforeach;?></select><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.39</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=expedientes">Consultantes</a><a href="?step=drive">Google Drive</a><a href="?step=consultantes">Ficha de prueba</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=withdrawals">Desistimientos</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+@media(max-width:760px){.logo{margin-left:auto;margin-right:auto}}.time{display:flex;flex-direction:column;text-align:center;align-items:center}.timedate{display:block;font-size:11px;font-weight:400}.tmi-dashboard{max-width:100%;overflow-wrap:anywhere}.tmi-panel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin:18px 0}.tmi-panel-grid>a,.tmi-panel-grid>div{display:block;padding:20px;border:1px solid #d9cdb5;border-radius:14px;background:#fff;color:#332c22;text-decoration:none}.tmi-panel-grid strong{display:block;font-size:1.25rem;margin-bottom:8px}.tmi-panel-grid>a:focus-visible{outline:3px solid #997a42}.tmi-dashboard details{margin-top:24px}.navlinks{flex-wrap:wrap}</style><script src="/agenda-privada/timezone.js?v=4" defer></script></head><body data-booking-zone="<?=tmiPreviewH($zone)?>" data-booking-view="<?=tmiPreviewH($view)?>" data-booking-step="<?=tmiPreviewH($step)?>" data-booking-authed="<?=$authed?'1':'0'?>"><select id="booking-zone-supported" hidden disabled aria-hidden="true"><?php foreach(TMI_ZONES as $z=>$zn):?><option value="<?=tmiPreviewH($z)?>"><?=tmiPreviewH($zn)?></option><?php endforeach;?></select><main class="wrap">
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.39</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="?step=dashboard">Panel de administración</a><a href="<?=PREVIEW_URL?>">Vista de prueba</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=expedientes">Consultantes</a><a href="?step=drive">Google Drive</a><a href="?step=consultantes">Ficha de prueba</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=withdrawals">Desistimientos</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
 <?php if(!$ready):?><div class="login"><p>Vista privada no disponible.</p></div>
-<?php elseif(!$authed):?><div class="login"><img class="logo" src="/assets/umbral-emblema.webp" alt="Tu Mago Interior"><h1>Tu espacio de reservas</h1><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="action" value="login"><label for="key">Clave privada de pruebas</label><input id="key" name="key" type="password" required autocomplete="off"><button class="primary">Acceder</button></form></div>
+<?php elseif(!$authed):?><div class="login"><img class="logo" src="/assets/umbral-emblema.webp" alt="Tu Mago Interior"><h1>Acceso privado de administración</h1><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="action" value="login"><label for="key">Clave privada de pruebas</label><input id="key" name="key" type="password" required autocomplete="off"><button class="primary">Acceder</button></form></div>
 <?php else:
 $months=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 $weekdays=['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
@@ -881,7 +881,19 @@ $selected=tmiPreviewQuery('start');$picked=null;foreach($available as $slot)if((
 $link=fn(array $p)=>'?'.tmiPreviewH(http_build_query(array_merge($view==='admin'?['view'=>'admin']:[],$p)));
 $nav=function(string $m)use($min,$max,$service,$link){$d=max($min,$m.'-01');if($d>$max)$d=$max;return $link(['date'=>$d,'service'=>$service,'month'=>$m]);};
 ?>
-<?php if($view==='book'&&$step==='withdrawals'):?>
+<?php if($view==='book'&&$step==='dashboard'):?>
+<section class="admin tmi-dashboard"><h1>Panel de administración</h1><p>Tu Mago Interior · Gestión privada · Hora de Madrid</p>
+<?php $dashboardRows=null;try{$dashboardRows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);}catch(Throwable $e){} ?>
+<?php if(is_array($dashboardRows)): $today=0;$upcoming=0;$pendingCount=0;foreach($dashboardRows as $dr){if(($dr['status']??null)==='paid'&&!in_array($dr['appointment_status']??null,['cancelled','completed','no_show'],true)&&is_int($dr['start']??null)){if(date('Y-m-d',$dr['start'])===date('Y-m-d'))$today++;if($dr['start']>=time())$upcoming++;}if(in_array($dr['status']??null,['held','order_created','capture_pending'],true))$pendingCount++;}unset($dr,$dashboardRows);?>
+<div class="tmi-panel-grid"><div><strong><?=$today?></strong>Citas pagadas de hoy</div><div><strong><?=$upcoming?></strong>Próximas citas pagadas</div><div><strong><?=$pendingCount?></strong>Registros de pago no finalizados</div></div>
+<?php else:?><p class="notice">Registro de reservas no disponible. No se pueden verificar los indicadores.</p><?php endif;?>
+<h2>Gestión diaria</h2><div class="tmi-panel-grid">
+<a href="?step=live-admin"><strong>Reservas y pagos</strong>Consultar cobros, reprogramar y cancelar citas</a>
+<a href="?step=expedientes"><strong>Expedientes</strong>Preparación, consentimiento y revisión documental</a>
+<a href="?step=withdrawals"><strong>Desistimientos</strong>Revisar solicitudes pendientes</a>
+<a href="?step=drive"><strong>Google Drive</strong>Conexión y plantillas</a>
+</div><details><summary>Herramientas técnicas y pruebas</summary><p><a href="?view=admin">Agenda de pruebas</a> · <a href="?step=google">Google Calendar de pruebas</a> · <a href="?step=paypal-live">Diagnóstico PayPal</a> · <a href="?step=release-check">Diagnóstico de lanzamiento</a> · <a href="?step=legal">Condiciones legales</a></p></details></section>
+<?php elseif($view==='book'&&$step==='withdrawals'):?>
 <section class="admin"><h2>Solicitudes de desistimiento</h2><p>El registro no ejecuta cancelaciones ni devoluciones. Verifica cada solicitud sin limitar los derechos legales. Envía un acuse sin demora cuando el automático no esté confirmado.</p>
 <?php try{$requests=tmiWithdrawalStore(fn(array &$rows)=>array_reverse($rows));foreach($requests as $wr):?>
 <article class="notice"><h3><?=tmiPreviewH(strtoupper($wr['id']))?></h3><p><?=tmiPreviewH($wr['name'])?> · <?=tmiPreviewH($wr['email'])?></p><p>Contrato: <?=tmiPreviewH($wr['reference'])?> · <?=tmiPreviewH(date('d/m/Y h:i A',$wr['received_at']))?> Madrid</p><p>Estado: <?=tmiPreviewH($wr['state'])?> · Acuse: <?=tmiPreviewH($wr['ack'])?></p>
