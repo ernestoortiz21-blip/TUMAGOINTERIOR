@@ -16,6 +16,7 @@ const TMI_DEMO_CONTACTS=['demo1'=>['Consultante de prueba 1','consultante1@examp
 const SERVICES=['tarot'=>['Tarot evolutivo',90], 'registros'=>['Registros akáshicos',90], 'umbral'=>['El Umbral de un Nuevo Ciclo',60]];
 const TMI_SERVICE_PRICES_CENTS=['tarot'=>3000,'registros'=>6500,'umbral'=>6000];
 require_once __DIR__.'/sandbox-payment.php';
+require_once __DIR__.'/hosted-payment-links.php';
 require_once __DIR__.'/live-payment-contract.php';
 require_once __DIR__.'/live-ledger.php';
 require_once __DIR__.'/live-transport.php';
@@ -215,7 +216,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -640,7 +641,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.17</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.18</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -696,6 +697,16 @@ foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'C
 <form method="post" action="?step=release-check"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="release_preflight">Ejecutar comprobación integral sin cobros</button></form>
 <?php $pf=$_SESSION['release_preflight_result']??null;if(is_array($pf)):?><h3>Última comprobación integral</h3><p><?=tmiPreviewH(date('d/m/Y H:i',$pf['at']))?> · Madrid</p><?php foreach($pf['checks'] as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?><p>No se han creado órdenes ni eventos, ni se han enviado correos. SMTP comprueba conexión, no entrega.</p><?php endif;?>
 <?php foreach($diagnostics as $message):?><p class="notice"><?=tmiPreviewH($message)?></p><?php endforeach;?><p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
+<?php elseif($view==='book'&&$step==='payment-links'):?>
+<section class="admin"><h2>Enlaces de pago PayPal</h2>
+<p class="notice">Prueba privada de la página de pago alojada por PayPal. No confirma reservas ni genera citas. Los enlaces comerciales se muestran únicamente como configuración, sin habilitar cobros desde la agenda.</p>
+<p>Tarot evolutivo · 30,00 € · Configurado</p>
+<p>Registros akáshicos · 65,00 € · Configurado</p>
+<p>El Umbral · 60,00 € · Configurado</p>
+<p><strong>Prueba de pago · 1,00 €</strong></p>
+<p><a class="primary nextlink" href="<?=tmiPreviewH(tmiHostedPaymentLinks()['pilot']['url'])?>" target="_blank" rel="noopener noreferrer">Abrir prueba de PayPal · 1,00 €</a></p>
+<p class="fine">Antes de pagar, verifica el importe y el destinatario. Esta prueba es independiente de las órdenes anteriores. No repitas un pago si hay dudas sobre su resultado.</p>
+<a href="?step=live-admin">Volver a reservas reales</a></section>
 <?php elseif($view==='book'&&$step==='live-method'):?>
 <section class="admin"><h2>Selecciona tu método de pago</h2>
 <?php try{
@@ -776,7 +787,7 @@ $sent=!empty($_SESSION['live_form_success']);unset($_SESSION['live_form_success'
 <?php if($pilot):?><label class="consent"><input type="checkbox" name="pilot_ack" value="1" required> Confirmo que esta prueba privada realizará un pago real de 1 EUR.</label><button class="primary" name="action" value="live_checkout_start" <?=!$lfAvailability?'disabled':''?>>Reservar y pagar 1,00 € · PayPal Live</button><?php else:?><button class="primary" name="action" value="live_form_preview" <?=!$lfAvailability?'disabled':''?>>Validar reserva de prueba · sin pago</button><?php endif;?></form><script src="/agenda-privada/live-form-ui.js" defer></script>
 <?php endif;endif;?></section>
 <?php elseif($view==='book'&&$step==='live-admin'):?>
-<section class="admin"><h2>Reservas de producción</h2><?php $resume=$_SESSION['live_resume_url']??null;unset($_SESSION['live_resume_url']);if(is_string($resume)&&tmiLiveTransportApproval($resume)):?><p class="notice"><a class="primary nextlink" href="<?=tmiPreviewH($resume)?>" rel="noreferrer">Continuar en PayPal Live · 1,00 €</a></p><?php endif;?><p class="fine">Registro Live independiente de Sandbox. Consulta privada de solo lectura; no modifica citas, pagos ni correos.</p>
+<section class="admin"><h2>Reservas de producción</h2><p><a class="secondary nextlink" href="?step=payment-links">Enlaces de pago PayPal · prueba privada</a></p><?php $resume=$_SESSION['live_resume_url']??null;unset($_SESSION['live_resume_url']);if(is_string($resume)&&tmiLiveTransportApproval($resume)):?><p class="notice"><a class="primary nextlink" href="<?=tmiPreviewH($resume)?>" rel="noreferrer">Continuar en PayPal Live · 1,00 €</a></p><?php endif;?><p class="fine">Registro Live independiente de Sandbox. Consulta privada de solo lectura; no modifica citas, pagos ni correos.</p>
 <?php
 $liveRows=null;
 try{$liveRows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);}
