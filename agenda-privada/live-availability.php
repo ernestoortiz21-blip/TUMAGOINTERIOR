@@ -16,6 +16,7 @@ function tmiLiveExpire(array &$rows,int $now):int{
 function tmiLiveSlotFree(array $rows,array $busy,int $a,int $b,int $now,?string $except=null):bool{
     if($a>=$b||$a<=$now)return false;
     foreach($rows as $r)if($r['id']!==$except&&tmiLiveBlocks($r,$now)&&$r['start']<$b&&$r['end']>$a)return false;
+    foreach($rows as $r)if($r['id']!==$except&&isset($r['reschedule_in_progress'])&&$r['reschedule_in_progress']['new_start']<$b&&$r['reschedule_in_progress']['new_end']>$a)return false;
     foreach($busy as $r)if($r['start']<$b&&$r['end']>$a)return false;
     return true;
 }
