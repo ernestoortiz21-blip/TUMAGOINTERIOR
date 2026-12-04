@@ -58,6 +58,7 @@ require_once __DIR__.'/drive-worker.php';
 require_once __DIR__.'/drive-queue.php';
 require_once __DIR__.'/google-docs.php';
 require_once __DIR__.'/report-review-admin.php';
+require_once __DIR__.'/report-pdf.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -233,6 +234,12 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if($action==='report_pdf_export'){
+            $step='expedientes';
+            tmiReportPdfExportApproved(tmiPreviewInput('id'),tmiPreviewInput('review_hash'));
+            $_SESSION['flash']='PDF exportado a almacenamiento privado. Pendiente de comprobación visual; envío bloqueado.';
+            tmiPreviewRedirect('','','book','expedientes');
+        }
         if(in_array($action,['report_submit','report_approve'],true)){
             $step='expedientes';
             $kind=$action==='report_submit'?'submit':'approve';
