@@ -27,6 +27,26 @@ function tmiCommercialSessionBind(array &$s,array $row,int $now):void{
     if(isset($s['binding'])&&($s['binding']['order']??null)!==$b['order'])throw new DomainException('Orden incompatible con la sesión.');
     $s['binding']=$b;
 }
+// Recover only a reference already held in the same server-side customer session.
+function tmiCommercialRecoverBinding(array &$s,array $row,int $now):void{
+    if(!is_int($s['checkout_created_at']??null)||$s['checkout_created_at']>$now||$now-$s['checkout_created_at']>86400||($s['checkout_id']??null)!==($row['id']??null)||($row['checkout_channel']??null)!=='commercial'||!is_string($row['id']??null)||!preg_match('/^[a-f0-9]{24}$/D',$row['id'])||!is_string($row['order']??null)||!preg_match('/^[A-Z0-9]{8,40}$/D',$row['order'])||!in_array($row['status']??null,['order_created','capture_pending','paid','cancelled'],true))throw new DomainException('No se pudo recuperar la reserva.');
+    if(isset($s['binding'])){
+        if(($s['binding']['id']??null)!==$row['id']||($s['binding']['order']??null)!==$row['order'])throw new DomainException('Referencia incompatible.');
+        return;
+    }
+    $s['binding']=['id'=>$row['id'],'order'=>$row['order'],'expires'=>$s['checkout_created_at']+86400];
+}
+function tmiCommercialSessionRow(array $s):?array{
+    $id=$s['checkout_id']??null;
+    if(!is_string($id)||!preg_match('/^[a-f0-9]{24}$/D',$id))return null;
+    return tmiLiveLedgerStore(function(array &$rows)use($id){
+        foreach($rows as $r)if($r['id']===$id){
+            if(($r['checkout_channel']??null)!=='commercial')throw new DomainException('Referencia incompatible.');
+            return $r;
+        }
+        return null;
+    });
+}
 function tmiCommercialReceipt(array $s,string $token,int $now):array{
     $b=$s['binding']??[];
     if(!is_array($b)||!is_string($b['id']??null)||!preg_match('/^[a-f0-9]{24}$/D',$b['id']))throw new DomainException('No se pudo identificar la reserva.');
@@ -50,5 +70,12 @@ function tmiCommercialSessionSelfTest():int{
     if($s['binding']['order']!==$r['order'])throw new LogicException('Binding');$n++;
     $reject(function()use($s,$now){tmiCommercialSessionReference($s,$now);});
     $bad=$r;$bad['order']='OTHER12345';$reject(function()use($s,$bad,$now){tmiCommercialSessionBind($s,$bad,$now);});
+    $recovery=['checkout_id'=>$id,'checkout_created_at'=>$now-60];
+    $paid=$r;$paid['status']='paid';tmiCommercialRecoverBinding($recovery,$paid,$now);
+    if($recovery['binding']['order']!==$r['order'])throw new LogicException('Recovery');$n++;
+    $old=['checkout_id'=>$id,'checkout_created_at'=>$now-86401];
+    $reject(function()use($old,$paid,$now){tmiCommercialRecoverBinding($old,$paid,$now);});
+    $foreign=$paid;$foreign['checkout_channel']='pilot';$reject(function()use($recovery,$foreign,$now){tmiCommercialRecoverBinding($recovery,$foreign,$now);});
+    $other=$paid;$other['order']='OTHER12345';$reject(function()use($recovery,$other,$now){tmiCommercialRecoverBinding($recovery,$other,$now);});
     return $n;
 }
