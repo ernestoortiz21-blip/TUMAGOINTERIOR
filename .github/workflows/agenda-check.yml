@@ -4,6 +4,10 @@ on:
     paths:
       - 'agenda-privada/**'
       - 'reservas/**'
+      - 'index.html'
+      - 'tarot-online/**'
+      - 'registros-akashicos/**'
+      - 'el-umbral/**'
       - '.github/workflows/agenda-check.yml'
   workflow_dispatch:
 permissions:
@@ -50,4 +54,18 @@ jobs:
             grep -q 'contratación directa permanece cerrada' /tmp/agenda-lock.html
           done
           test "$(curl -sS -X POST -o /dev/null -w '%{http_code}' "$base?step=preview-form")" = 405
+          for svc in tarot registros umbral; do
+            code=$(curl -sS -D /tmp/agenda-entry-headers -o /dev/null -w '%{http_code}' "$base?step=entry&service=$svc")
+            test "$code" = 302
+            case "$svc" in
+              tarot) grep -qi '^Location: https://calendly.com/ernestoortiz21/sesion-de-registros-akashicos-clone' /tmp/agenda-entry-headers ;;
+              registros) grep -qi '^Location: https://calendly.com/ernestoortiz21/30min' /tmp/agenda-entry-headers ;;
+              umbral) grep -qi '^Location: https://wa.me/' /tmp/agenda-entry-headers ;;
+            esac
+          done
+          test "$(curl -sS -X POST -o /dev/null -w '%{http_code}' "$base?step=entry&service=tarot")" = 405
+          grep -q 'step=entry&amp;service=tarot' index.html
+          grep -q 'step=entry&amp;service=tarot' tarot-online/index.html
+          grep -q 'step=entry&amp;service=registros' registros-akashicos/index.html
+          grep -q 'step=entry&amp;service=umbral' el-umbral/index.html
           echo "Public preview and release lock HTTP checks passed."
