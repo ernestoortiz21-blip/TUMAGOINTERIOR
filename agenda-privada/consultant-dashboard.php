@@ -28,6 +28,7 @@ function tmiConsultantDashboardRender():void{
   echo '<article class="notice"><h3>'.tmiPreviewH($r['service']).' · '.tmiPreviewH($r['reference']).'</h3><p>'.tmiPreviewH(date('d/m/Y H:i',$r['start'])).' (Madrid) · '.tmiPreviewH((string)$r['appointment']).'</p><p>'.tmiPreviewH($r['status']).' · '.$r['documents'].'/'.$r['expected'].' documentos</p>';
   echo '<p>Trabajo espiritual: '.tmiPreviewH($r['work_status']).'</p>';
   if($r['folder']!==null)echo '<p><a href="https://drive.google.com/drive/folders/'.rawurlencode($r['folder']).'" rel="noreferrer noopener" target="_blank">Abrir expediente registrado en Drive</a></p>';
+  if($r['consent_id']!==null){echo '<p><a href="?step=expedientes&amp;sync='.rawurlencode($r['consent_id']).'">Sincronizar documentos ChatGPT</a></p>';if($r['appointment']==='completed')echo '<p><a href="?step=expedientes&amp;meet_notes='.rawurlencode($r['consent_id']).'">Vincular notas de Google Meet</a></p>';}
   if($r['consent_id']!==null)echo '<p><a href="?step=expedientes&amp;consent='.rawurlencode($r['consent_id']).'">Gestionar consentimientos</a></p>';
   if($r['review_id']!==null)echo '<p><a href="?step=expedientes&amp;review='.rawurlencode($r['review_id']).'">Revisar y aprobar informe</a></p>';
   echo '</article>';
