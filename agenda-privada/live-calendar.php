@@ -25,7 +25,7 @@ function tmiLiveCalendarDiagnose():void{
     if($status!==200||($ev['kind']??null)!=='calendar#events')throw new DomainException('Google no confirmó el acceso a eventos del calendario principal.');
 }
 function tmiLiveCalendarSync(string $id):array{
-    tmiLiveTransportPermit(tmiLiveTransportConfig());
+    tmiLiveWorkerPermit();
     return tmiLiveLedgerStore(function(array &$rows)use($id){
         $r=tmiLiveFind($rows,$id);if(($r['appointment_status']??'scheduled')!=='scheduled'||(isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress'])))throw new DomainException('Cita no sincronizable.');$body=tmiLiveCalendarBody($r);
         if($r['start']<=time())throw new DomainException('Cita pasada; revisión manual.');
