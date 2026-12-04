@@ -12,7 +12,20 @@ function tmiExpedientWriteStep(string $id,string $token,string $parent,array $te
  if($folder!==null){
    $slot='';
    foreach($plan['documents'] as $s=>$doc)if($doc['existing']===null){$slot=$s;break;}
-   if($slot==='')return 'complete';
+   if($slot===''){
+     tmiLiveLedgerStore(function(array &$rows)use($id,$parent,$folder,$plan){
+       foreach($rows as &$row)if($row['id']===$id){
+         tmiDriveExpedientKey($row);$job=$row['drive_job']??[];
+         if(isset($job['parent'])&&$job['parent']!==$parent||isset($job['folder'])&&$job['folder']!==$folder)throw new DomainException('Destino cambiado.');
+         $docs=array_map(fn($d)=>$d['existing'],$plan['documents']);
+         foreach($job['documents']??[] as $s=>$fid)if(($docs[$s]??null)!==$fid)throw new DomainException('Documento previo no coincide.');
+         if(isset($job['attempt'])){ $a=$job['attempt']['slot'];if($a!=='folder'&&!isset($docs[$a]))throw new DomainException('Intento pendiente no conciliado.'); }
+         $job['parent']=$parent;$job['folder']=$folder;$job['documents']=$docs;unset($job['attempt']);$row['drive_job']=$job;return;
+       }
+       throw new DomainException('Reserva no encontrada.');
+     });
+     return 'complete';
+   }
    $existing=null;
  }
  // Persist an attempt before remote mutation. Never repeat an uncertain POST.
