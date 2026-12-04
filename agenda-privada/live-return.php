@@ -9,7 +9,7 @@ function tmiLiveReturnState(array $r,int $now):array{
     tmiLiveExpectedAmount($r);
     $paid=($r['status']??null)==='paid'&&is_string($r['capture']??null)&&preg_match('/^[A-Z0-9]{8,40}$/D',$r['capture'])===1;
     $cancelled=($r['appointment_status']??null)==='cancelled';
-    $changing=!empty($r['reschedule_in_progress'])||!empty($r['cancel_in_progress']);
+    $changing=!empty($r['reschedule_in_progress'])||!empty($r['cancellation_in_progress']);
     $meet=$paid&&!$cancelled&&!$changing&&($r['calendar_status']??null)==='meet_ready'&&is_string($r['meet']??null)&&tmiGoogleMeetValid($r['meet']);
     $mail=$paid&&($r['notification_jobs']['confirm']['status']??null)==='accepted';
     $state=$paid?($cancelled?'cancelled':($changing?'review':($meet?'confirmed':'calendar_pending'))):match($r['status']??''){
