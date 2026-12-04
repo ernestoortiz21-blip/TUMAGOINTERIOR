@@ -1,13 +1,13 @@
 // Use browser zone on booking screens; never change timestamps or admin schedule.
 document.addEventListener('DOMContentLoaded',()=>{
  const supported=document.getElementById('booking-zone-supported');
- if(!supported)return;
+ if(!supported||document.body.dataset.bookingAuthed!=='1')return;
  const ids=new Map(Array.from(supported.options,o=>[o.value,o.textContent]));
  const aliases={'America/Buenos_Aires':'America/Argentina/Buenos_Aires','Asia/Calcutta':'Asia/Kolkata','Asia/Katmandu':'Asia/Kathmandu','Europe/Kiev':'Europe/Kyiv','Etc/UTC':'UTC','Etc/GMT':'UTC'};
  const current=document.body.dataset.bookingZone;
  let zone=current;
  try{const detected=Intl.DateTimeFormat().resolvedOptions().timeZone;zone=ids.has(aliases[detected])?aliases[detected]:ids.has(detected)?detected:current;}catch(e){}
- if(document.body.dataset.bookingView!=='admin'&&zone&&zone!==current){
+ if(document.body.dataset.bookingView!=='admin'&&['','live-form','consultantes','details'].includes(document.body.dataset.bookingStep)&&zone&&zone!==current){
   const u=new URL(location.href);u.searchParams.set('tz',zone);location.replace(u.href);return;
  }
  if(document.body.dataset.bookingView==='admin')zone=current;
