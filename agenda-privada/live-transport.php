@@ -24,7 +24,8 @@ function tmiLiveTransportSpec(array $r,string $operation):array{
     $id=tmiLiveRequestId($r['id'],$operation);
     if($operation==='create'){
         if(($r['status']??null)!=='held'||isset($r['order']))throw new DomainException('Reserva no admite nueva orden.');
-        $payload['payment_source']=['paypal'=>['experience_context'=>['shipping_preference'=>'NO_SHIPPING','user_action'=>'PAY_NOW','return_url'=>'https://tumagointerior.es/agenda-privada/?step=live-return','cancel_url'=>'https://tumagointerior.es/agenda-privada/?step=live-return&cancel=1']]];
+        // Funding-neutral order for the SDK: the buyer selects wallet or hosted card fields.
+        $payload['application_context']=['shipping_preference'=>'NO_SHIPPING','user_action'=>'PAY_NOW','return_url'=>'https://tumagointerior.es/agenda-privada/?step=live-return','cancel_url'=>'https://tumagointerior.es/agenda-privada/?step=live-return&cancel=1'];
         return ['path'=>'/v2/checkout/orders','request_id'=>$id,'body'=>json_encode($payload,JSON_THROW_ON_ERROR)];
     }
     if(($r['status']??null)!=='capture_pending'||!is_string($r['order']??null)||!preg_match('/^[A-Z0-9]{8,40}$/D',$r['order']))throw new DomainException('Captura no autorizada.');
