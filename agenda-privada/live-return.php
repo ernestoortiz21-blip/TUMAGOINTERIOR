@@ -8,9 +8,11 @@ function tmiLiveReturnBinding(array $binding,array $r,string $token,int $now):vo
 function tmiLiveReturnState(array $r,int $now):array{
     tmiLiveExpectedAmount($r);
     $paid=($r['status']??null)==='paid'&&is_string($r['capture']??null)&&preg_match('/^[A-Z0-9]{8,40}$/D',$r['capture'])===1;
-    $meet=$paid&&($r['calendar_status']??null)==='meet_ready'&&is_string($r['meet']??null)&&tmiGoogleMeetValid($r['meet']);
+    $cancelled=($r['appointment_status']??null)==='cancelled';
+    $changing=!empty($r['reschedule_in_progress'])||!empty($r['cancel_in_progress']);
+    $meet=$paid&&!$cancelled&&!$changing&&($r['calendar_status']??null)==='meet_ready'&&is_string($r['meet']??null)&&tmiGoogleMeetValid($r['meet']);
     $mail=$paid&&($r['notification_jobs']['confirm']['status']??null)==='accepted';
-    $state=$paid?($meet?'confirmed':'calendar_pending'):match($r['status']??''){
+    $state=$paid?($cancelled?'cancelled':($changing?'review':($meet?'confirmed':'calendar_pending'))):match($r['status']??''){
         'capture_pending'=>'review',
         'held','order_created'=>(($r['expires']??0)>$now?'awaiting_payment':'expired'),
         'cancelled'=>'expired',
@@ -48,5 +50,9 @@ function tmiLiveReturnSelfTest():int{
     $check(!tmiLiveReturnState($r,$now)['mail_accepted']);
     $r['notification_jobs']=['confirm'=>['status'=>'accepted']];$check(tmiLiveReturnState($r,$now)['mail_accepted']);
     $r['meet']='https://example.com';$check(tmiLiveReturnState($r,$now)['state']==='calendar_pending');
+    $r['meet']='https://meet.google.com/abc-defg-hij';$r['appointment_status']='cancelled';
+    $state=tmiLiveReturnState($r,$now);$check($state['state']==='cancelled'&&!$state['meet_ready']&&$state['paid']);
+    unset($r['appointment_status']);$r['reschedule_in_progress']=['start'=>$now+3600];
+    $state=tmiLiveReturnState($r,$now);$check($state['state']==='review'&&!$state['meet_ready']);
     return $n;
 }
