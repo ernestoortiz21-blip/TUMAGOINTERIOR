@@ -13,6 +13,7 @@ const PREVIEW_URL='/agenda-privada/';
 const TMI_DEMO_CONTACTS=['demo1'=>['Consultante de prueba 1','consultante1@example.invalid','000 000 001'],'demo2'=>['Consultante de prueba 2','consultante2@example.invalid','000 000 002']];
 define('TMI_AGENDA_INTERNAL',true);
 require_once __DIR__.'/booking-core.php';
+require_once __DIR__.'/legal-core.php';
 require_once __DIR__.'/security.php';
 require_once __DIR__.'/release-policy.php';
 require_once __DIR__.'/sandbox-payment.php';
@@ -37,6 +38,8 @@ require_once __DIR__.'/live-countries.php';
 require_once __DIR__.'/live-checkout.php';
 require_once __DIR__.'/public-availability.php';
 require_once __DIR__.'/live-return.php';
+require_once __DIR__.'/commercial-checkout.php';
+require_once __DIR__.'/commercial-session.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -45,34 +48,6 @@ function tmiPreviewRedirect(string $date='',string $service='',string $view='boo
     if($view==='admin')$params['view']='admin';
     if($step!=='')$params['step']=$step;
     header('Location: '.PREVIEW_URL.($params?'?'.http_build_query($params):''),true,303);exit;
-}
-// Private legal configuration. Reading it never authorizes payment.
-function tmiLiveLegalConfig():array{
-    $file=DIR_PRIVATE.'/legal-agenda.json';
-    if(!is_file($file)||!tmiPreviewPrivateMode($file,0600))throw new DomainException('Archivo legal privado no disponible o permisos incorrectos.');
-    $raw=file_get_contents($file);
-    if($raw===false||strlen($raw)>16384)throw new DomainException('Archivo legal no válido.');
-    $v=json_decode($raw,true,8,JSON_THROW_ON_ERROR);
-    if(!is_array($v))throw new DomainException('Configuración legal no válida.');
-    foreach(['brand','holder','nif','address','postal_code','city','province','country','email','tax_status','terms_version'] as $k){
-        if(!is_string($v[$k]??null)||trim($v[$k])===''||strlen($v[$k])>300||preg_match('/[\\x00-\\x1f]/',$v[$k]))throw new DomainException('Campo legal incompleto: '.$k);
-    }
-    if(!filter_var($v['email'],FILTER_VALIDATE_EMAIL)||!preg_match('/^[0-9]{5}$/D',$v['postal_code'])||!in_array($v['tax_status'],['pending','unknown','included','exempt'],true)||!is_bool($v['approved']??null))throw new DomainException('Formato legal incorrecto.');
-    return $v;
-}
-function tmiLiveContractSnapshot(array $legal):string{
-    return implode("\n",[
-        'Tu Mago Interior — Condiciones de contratación, versión '.$legal['terms_version'],
-        'Prestador: '.$legal['holder'].' · NIF: '.$legal['nif'],
-        'Domicilio: '.$legal['address'].', '.$legal['postal_code'].' '.$legal['city'].', '.$legal['province'].', '.$legal['country'],
-        'Contacto: '.$legal['email'],
-        'Sesiones individuales online de acompañamiento espiritual y reflexión mediante Google Meet, sin garantía de resultados ni sustitución de asistencia profesional. Precios finales en EUR, impuestos incluidos cuando procedan.',
-        'Reprogramación: solicita el cambio al menos 48 horas antes de la cita. Fuera de plazo no se garantiza la reprogramación. Inasistencia sin devolución salvo obligación legal. Si el prestador cancela, nueva fecha o devolución íntegra.',
-        'Desistimiento: con carácter general, 14 días naturales desde la contratación. Comunica tu decisión inequívoca al correo indicado, con tu referencia de reserva. Si solicitas expresamente el inicio anticipado y desistes tras el inicio, podrá corresponder un importe proporcional al servicio efectivamente prestado en los supuestos legales. El derecho se pierde tras la ejecución íntegra cuando concurren los requisitos legales. Los derechos imperativos prevalecen.',
-        'Modelo facultativo de desistimiento: A la atención del prestador indicado: comunico que desisto del contrato de prestación del servicio [servicio], contratado el [fecha]. Nombre, domicilio, fecha y referencia de reserva. Firma únicamente si se presenta en papel.',
-        'Privacidad: los datos de reserva y contacto se tratan para gestionar la contratación, prestación, pagos y comunicaciones operativas, y para cumplir obligaciones legales. Proveedores previstos: Hostinger, PayPal y Google Calendar/Meet. Puedes ejercer acceso, rectificación, supresión, limitación, oposición y portabilidad mediante el correo indicado y reclamar ante la AEPD. No se autoriza publicidad, grabación ni transcripción mediante la reserva.',
-        'La revisión de conservación, transferencias y garantías de proveedores sigue pendiente; este texto no habilita la publicación.'
-    ]);
 }
 // Production credential check only. No order creation, capture or live booking route.
 function tmiLivePaypalCheck():string{
@@ -384,7 +359,9 @@ try{
                 'Conciliación de devoluciones'=>fn()=>tmiLiveRefundSelfTest(),
                 'Seguridad de sesión'=>fn()=>tmiAdminSecuritySelfTest(),
                 'Bloqueo de publicación'=>fn()=>tmiReleasePolicySelfTest(),
-                'Retención pública simulada'=>fn()=>tmiPublicHoldSelfTest()
+                'Retención pública simulada'=>fn()=>tmiPublicHoldSelfTest(),
+                'Contratación comercial'=>fn()=>tmiCommercialSelfTest(),
+                'Sesión consultante'=>fn()=>tmiCommercialSessionSelfTest()
             ];
             foreach($probes as $label=>$probe){try{$probe();$out[$label]=true;}catch(Throwable $e){$out[$label]=false;}}
             $_SESSION['release_preflight_result']=['at'=>time(),'checks'=>$out];
@@ -756,7 +733,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.37</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.38</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
