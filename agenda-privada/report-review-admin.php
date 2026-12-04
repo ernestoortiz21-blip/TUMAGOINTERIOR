@@ -78,7 +78,7 @@ function tmiReviewAdminRender(string $id,string $csrf):void{
 }
 function tmiReviewAdminSelfTest():int{
  $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'folder'=>'folder-fixture-123','documents'=>['03'=>'report-fixture-123']]];
- $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
+ $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true,'delivery'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
  $m=['id'=>'report-fixture-123','mimeType'=>'application/vnd.google-apps.document','trashed'=>false,'shared'=>false,'parents'=>['folder-fixture-123'],'appProperties'=>['tmi_ref'=>'TMI-'.$r['id'],'tmi_slot'=>'03']];
  $doc=['documentId'=>$m['id'],'revisionId'=>'revision-fixture-1'];
  $n=0;$reject=function(callable $f)use(&$n){try{$f();}catch(DomainException $e){$n++;return;}throw new LogicException('Unsafe review admin operation');};
