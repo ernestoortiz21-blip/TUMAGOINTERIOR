@@ -53,7 +53,7 @@ function tmiReportPdfExportApproved(string $id,string $expected):void{
 }
 function tmiReportPdfSelfTest():int{
  $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'documents'=>['03'=>'report-fixture-123']]];
- $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
+ $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true,'delivery'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
  $rev='revision-fixture-1';$r['report_review']=['state'=>'approved','document'=>'report-fixture-123','revision_hash'=>tmiReportReviewRevision($rev)];
  $bytes="%PDF-1.4\nfixture\n%%EOF\n";$n=0;
  $p=tmiReportPdfPlan($r,$rev,$rev,$bytes);if($p['pdf_sha256']!==hash('sha256',$bytes)||$p['size']!==strlen($bytes))throw new LogicException('PDF plan');$n++;
@@ -113,7 +113,7 @@ function tmiReportPdfSendPrivate(string $bytes):never{
 }
 function tmiReportPdfReviewSelfTest():int{
  $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'documents'=>['03'=>'report-fixture-123']]];
- $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
+ $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true,'delivery'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
  $rev='revision-fixture-1';$bytes="%PDF-1.4\nfixture\n%%EOF\n";$hash=tmiReportPdfHash($bytes);
  $r['report_review']=['state'=>'approved','document'=>'report-fixture-123','revision_hash'=>tmiReportReviewRevision($rev),'pdf_export'=>['revision_hash'=>tmiReportReviewRevision($rev),'pdf_sha256'=>$hash,'size'=>strlen($bytes)]];
  $n=0;$reject=function(callable $f)use(&$n){try{$f();}catch(DomainException $e){$n++;return;}throw new LogicException('Unsafe PDF review accepted');};
