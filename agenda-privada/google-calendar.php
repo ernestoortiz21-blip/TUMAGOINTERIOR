@@ -34,6 +34,7 @@ function tmiGoogleHttp(string $url,string $method,array $headers,?string $body=n
  if($body!==null)$opts[CURLOPT_POSTFIELDS]=$body;
  curl_setopt_array($ch,$opts);$raw=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
  if($raw===false)throw new RuntimeException('Google network');
+ if($status===204&&$raw==='')return [$status,[]];
  $r=json_decode($raw,true,32,JSON_THROW_ON_ERROR);return [$status,is_array($r)?$r:[]];
 }
 function tmiGoogleTokenRequest(array $p):array{
