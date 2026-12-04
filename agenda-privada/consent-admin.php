@@ -30,6 +30,12 @@ function tmiConsentAdminSave(string $id,array $p,string $ref,bool $verified,bool
  $r['preparation_authorization']=$withdraw?tmiConsentWithdraw($r,$ref,$verified,time()):tmiConsentRecord($r,$p,$ref,$verified,time());return;
  }throw new DomainException('Reserva no encontrada.');
  });
+ if($withdraw){
+  try{tmiLiveLedgerStore(function(array &$rows)use($id){foreach($rows as &$r)if($r['id']===$id){
+   if(isset($r['drive_job']['documents']['01'],$r['document_handoff'])){tmiConsentBridgeWrite($r,true);$r['document_handoff']['revoked_at']=time();}
+   return;
+  }});}catch(Throwable $e){throw new DomainException('Retirada registrada localmente. No se pudo invalidar la ficha Drive; detenga todo trabajo ChatGPT y revise la ficha.');}
+ }
 }
 // Private handoff, not an independent authorization source. No automatic AI processing.
 function tmiConsentBridgePayload(array $r,int $now,bool $blocked=false):array{
