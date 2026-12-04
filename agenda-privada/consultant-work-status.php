@@ -1,0 +1,44 @@
+<?php
+declare(strict_types=1);
+// Read-only work status. No inferred consent, approval, transcript access or delivery.
+if(!defined('DIR_PRIVATE')){http_response_code(404);exit;}
+function tmiConsultantWorkStatus(array $r):string{
+ if(($r['status']??null)!=='paid'||($r['checkout_channel']??null)!=='commercial'||($r['environment']??null)!=='live'||($r['pilot_one_euro']??false)!==false)return 'excluded';
+ if(($r['appointment_status']??'scheduled')==='cancelled')return 'cancelled';
+ if(isset($r['drive_job']['attempt'])||isset($r['preparation_job']['attempt']))return 'review_write';
+ if(!isset($r['drive_job']['completed_at']))return 'waiting_folder';
+ if(($r['service']??null)!=='registros')return 'manual_service';
+ $a=$r['preparation_authorization']??[];
+ if(($a['reference']??null)!==($r['id']??null)||($a['preparation']??null)!==true||($a['withdrawn']??null)!==false||!is_string($a['evidence_ref']??null)||trim($a['evidence_ref'])==='')return 'waiting_consent';
+ // Never infer that the external ChatGPT project has finished writing.
+ if(isset($r['preparation_job']['completed_at']))return 'preliminary_registered';
+ return 'waiting_preliminary';
+}
+function tmiConsultantWorkLabel(string $s):string{
+ return match($s){
+ 'excluded'=>'Fuera del flujo comercial',
+ 'cancelled'=>'Cita cancelada',
+ 'review_write'=>'Revisar escritura anterior',
+ 'waiting_folder'=>'Pendiente de expediente completo',
+ 'manual_service'=>'Preparación manual según servicio',
+ 'waiting_consent'=>'Pendiente de autorización documentada',
+ 'preliminary_registered'=>'Preliminar registrado; requiere revisión',
+ 'waiting_preliminary'=>'Pendiente de preparación espiritual',
+ default=>'Revisión manual'};
+}
+function tmiConsultantWorkSelfTest():int{
+ $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros'];$n=0;
+ $check=function(array $a,string $want)use(&$n){if(tmiConsultantWorkStatus($a)!==$want)throw new LogicException('Work status mismatch');$n++;};
+ $check($r,'waiting_folder');
+ $check(array_replace($r,['status'=>'held']),'excluded');
+ $check(array_replace($r,['pilot_one_euro'=>true]),'excluded');
+ $check($r+['appointment_status'=>'cancelled'],'cancelled');
+ $check($r+['drive_job'=>['attempt'=>[]]],'review_write');
+ $r['drive_job']=['completed_at'=>123];$check($r,'waiting_consent');
+ $check(array_replace($r,['service'=>'tarot']),'manual_service');
+ $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
+ $check($r,'waiting_preliminary');
+ $check($r+['preparation_job'=>['completed_at'=>124]],'preliminary_registered');
+ $r['preparation_authorization']['withdrawn']=true;$check($r,'waiting_consent');
+ return $n;
+}
