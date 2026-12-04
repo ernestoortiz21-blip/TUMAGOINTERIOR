@@ -1,8 +1,11 @@
 <?php
 declare(strict_types=1);
 if(!defined('TMI_AGENDA_INTERNAL')||TMI_AGENDA_INTERNAL!==true){http_response_code(404);exit;}
+require_once __DIR__.'/commercial-rate.php';
 function tmiPublicAvailableSlots(string $service,string $date):array{
     if(!tmiPublicReleaseAllowed(tmiReleasePolicyConfig()))throw new DomainException('Agenda comercial todavía no disponible.');
+    if(!isset(SERVICES[$service])||!tmiPreviewValidDate($date))throw new DomainException('Servicio o fecha no válidos.');
+    tmiCommercialRate('availability');
     return tmiLiveAvailableSlots($service,$date);
 }
 function tmiPublicHoldRehearsal(array $f,array $rows,array $busy,int $now):array{
