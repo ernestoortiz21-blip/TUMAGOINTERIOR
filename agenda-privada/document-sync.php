@@ -10,9 +10,9 @@ function tmiSyncTarget(array $r,string $slot,array $meta,array $doc):array{
  return ['document'=>$id,'hash'=>tmiReportReviewRevision($doc['revisionId']??'')];
 }
 function tmiSyncEligible(array $r,string $kind):bool{
- if(!tmiConsentEligible($r)||!isset($r['drive_job']['completed_at'])||(isset($r['drive_job']['attempt'])||isset($r['preparation_job']['attempt']))||isset($r['report_review']))return false;
+ if(!tmiConsentEligible($r)||isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress'])||!isset($r['drive_job']['completed_at'])||(isset($r['drive_job']['attempt'])||isset($r['preparation_job']['attempt']))||isset($r['report_review']))return false;
  if($kind==='preliminary')return ($r['appointment_status']??'scheduled')==='scheduled'&&tmiConsentAllows($r,['preparation','ai_processing','sensitive_data'])&&!isset($r['preparation_job']['completed_at']);
- return $kind==='final'&&($r['appointment_status']??null)==='completed'&&isset($r['meet_evidence']['document'])&&tmiConsentAllows($r,['preparation','transcription','ai_processing','sensitive_data'])&&($r['preparation_authorization']['evidence_ref']??null)===$r['meet_evidence']['document'];
+ return $kind==='final'&&!isset($r['report_sync'])&&($r['appointment_status']??null)==='completed'&&isset($r['meet_evidence']['document'])&&tmiConsentAllows($r,['preparation','transcription','ai_processing','sensitive_data'])&&($r['preparation_authorization']['evidence_ref']??null)===$r['meet_evidence']['document'];
 }
 function tmiSyncRegister(string $id,string $kind,bool $confirmed):void{
  tmiReviewAdminRequire();
@@ -29,7 +29,7 @@ function tmiSyncRegister(string $id,string $kind,bool $confirmed):void{
  foreach($rows as &$fresh)if($fresh['id']===$id){
  if($fresh!==$r||!tmiSyncEligible($fresh,$kind))throw new DomainException('Expediente cambiado.');
  if($kind==='preliminary')$fresh['preparation_job']=['completed_at'=>time(),'status'=>'preliminar','source'=>'chatgpt_manual','documents'=>$docs];
- else $fresh['report_sync']=['registered_at'=>time(),'source'=>'chatgpt_manual','documents'=>$docs,'notes'=>$fresh['meet_evidence']['document']];
+ else $fresh['report_sync']=['registered_at'=>time(),'source'=>'chatgpt_manual','documents'=>$docs,'notes'=>$fresh['meet_evidence']['document'],'authorization_hash'=>hash('sha256',json_encode($fresh['preparation_authorization'],JSON_THROW_ON_ERROR))];
  return;
  }throw new DomainException('Reserva no encontrada.');
  });
@@ -59,6 +59,8 @@ function tmiSyncSelfTest():int{
  $ok(tmiSyncEligible($r,'preliminary'));$ok(!tmiSyncEligible($r,'final'));$ok(tmiSyncTarget($r,'03',$m,$doc)['document']===$id);
  $reject(fn()=>tmiSyncTarget($r,'03',array_replace($m,['shared'=>true]),$doc));
  $reject(fn()=>tmiSyncTarget($r,'03',$m,array_replace($doc,['body'=>['content'=>[]]])));
+ $bad=$r;$bad['cancellation_in_progress']=true;$ok(!tmiSyncEligible($bad,'preliminary'));
+ $bad=$r;$bad['reschedule_in_progress']=true;$ok(!tmiSyncEligible($bad,'preliminary'));
  $bad=$r;$bad['preparation_authorization']['withdrawn']=true;$ok(!tmiSyncEligible($bad,'preliminary'));
  return $n;
 }
