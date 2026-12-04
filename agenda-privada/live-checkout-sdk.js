@@ -12,26 +12,18 @@ const onApprove=async data=>{
  if(!res.ok)throw Error('response');location.assign('?step=live-return');
  }catch(e){say('No se pudo confirmar el resultado. Consulta la reserva antes de volver a pagar.');}
 };
-const onError=()=>say('PayPal no pudo completar la operación. Consulta el estado antes de reintentar.');
+const onError=()=>say('PayPal no pudo completar la autorización. Consulta el estado antes de reintentar.');
 const onCancel=()=>say('Pago no confirmado. Puedes consultar el estado de la reserva.');
 async function init(){
  if(!window.paypal){say('No se pudo cargar PayPal.');return;}
  let rendered=false;
  try{const p=paypal.Buttons({fundingSource:paypal.FUNDING.PAYPAL,createOrder,onApprove,onError,onCancel});if(p.isEligible()){await p.render('#tmi-wallet');rendered=true;}}catch(e){}
  let card=false;
+ // Standard Checkout: PayPal owns the card form and handles required 3DS.
  try{
- if(typeof paypal.CardFields==='function'){
- const f=paypal.CardFields({createOrder,onApprove,onError});
- if(f.isEligible()){
- await Promise.all([f.NameField().render('#tmi-card-name'),f.NumberField().render('#tmi-card-number'),f.ExpiryField().render('#tmi-card-expiry'),f.CVVField().render('#tmi-card-cvv')]);
- const section=document.getElementById('tmi-card-section');section.hidden=false;
- const b=document.getElementById('tmi-card-submit');
- b.addEventListener('click',async()=>{if(busy||b.disabled)return;b.disabled=true;try{await f.submit();}catch(e){onError();}finally{if(!busy)b.disabled=false;}});
- card=true;rendered=true;
- }
- }
- }catch(e){}
- if(!card){try{const p=paypal.Buttons({fundingSource:paypal.FUNDING.CARD,createOrder,onApprove,onError,onCancel});if(p.isEligible()){await p.render('#tmi-card-button');card=true;rendered=true;}}catch(e){}}
+ const p=paypal.Buttons({fundingSource:paypal.FUNDING.CARD,createOrder,onApprove,onError,onCancel});
+ if(p.isEligible()){await p.render('#tmi-card-button');card=true;rendered=true;}
+ }catch(e){say('No se pudo cargar el método de tarjeta. No repitas el pago.');}
  say(card?'Selecciona cómo deseas pagar.':rendered?'PayPal disponible. Tarjeta sin cuenta no disponible para esta operación.':'No se encontraron métodos disponibles. Consulta el estado de la reserva.');
 }
 init();
