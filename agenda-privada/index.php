@@ -56,6 +56,8 @@ require_once __DIR__.'/drive-admin.php';
 require_once __DIR__.'/consultant-expedient.php';
 require_once __DIR__.'/drive-worker.php';
 require_once __DIR__.'/drive-queue.php';
+require_once __DIR__.'/google-docs.php';
+require_once __DIR__.'/report-review-admin.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -231,6 +233,19 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if(in_array($action,['report_submit','report_approve'],true)){
+            $step='expedientes';
+            $kind=$action==='report_submit'?'submit':'approve';
+            tmiReviewAdminSave(tmiPreviewInput('id'),$kind,tmiPreviewInput('review_hash'),[
+                'session_verified'=>tmiPreviewInput('session_verified')==='1',
+                'consent_verified'=>tmiPreviewInput('consent_verified')==='1',
+                'source_ref'=>tmiPreviewInput('source_ref'),
+                'quality_checked'=>tmiPreviewInput('quality_checked')==='1',
+                'reader_confirmed'=>tmiPreviewInput('reader_confirmed')==='1'
+            ]);
+            $_SESSION['flash']=$kind==='submit'?'Informe presentado a revisión.':'Aprobación registrada. Envío bloqueado.';
+            tmiPreviewRedirect('','','book','expedientes');
+        }
         if($action==='drive_resources_save'){
             $step='drive-picker';
             if(tmiPreviewInput('reviewed')!=='1'||!is_array($_POST['resource']??null))throw new DomainException('Confirma los recursos seleccionados.');
@@ -1009,7 +1024,7 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <?php elseif($view==='book'&&$step==='drive'):?>
 <?php tmiDriveAdminRender($csrf); ?>
 <?php elseif($view==='book'&&$step==='expedientes'):?>
-<?php tmiConsultantDashboardRender(); ?>
+<?php if(tmiPreviewQuery('review')!=='')tmiReviewAdminRender(tmiPreviewQuery('review'),$csrf);else tmiConsultantDashboardRender(); ?>
 <?php elseif($view==='book'&&$step==='consultantes'):?>
 <section class="admin"><h2>Ficha del consultante · Vista previa 9.1</h2><div class="notice"><strong>Entorno privado de pruebas</strong><p>Utiliza exclusivamente datos ficticios. Esta pantalla prepara una ficha ficticia en la sesión. Al elegir horario se vincula a la reserva Sandbox y se guarda en el almacenamiento privado de pruebas. No introduzcas datos reales. La política de privacidad definitiva debe aprobarse antes de publicar.</p></div>
 <form method="post" action="?step=consultantes"><input type="hidden" name="csrf" value="<?=$csrf?>">
