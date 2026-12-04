@@ -1,0 +1,22 @@
+name: Agenda checks
+on:
+  push:
+    paths:
+      - 'agenda-privada/**'
+      - 'reservas/**'
+      - '.github/workflows/agenda-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax
+        run: find agenda-privada reservas -name '*.php' -print0 | xargs -0 -n 1 php -l
+      - name: Offline booking regression
+        run: php agenda-privada/check-offline.php
+      - name: JavaScript syntax
+        run: find reservas -name '*.js' -print0 | xargs -0 -n 1 node --check
