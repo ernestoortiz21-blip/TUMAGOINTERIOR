@@ -11,7 +11,17 @@ function tmiLiveMailPayload(array $r,string $type,int $now):array{
 }
 function tmiLiveMailClaim(array &$rows,int $now):?array{
     foreach($rows as &$r){
-        if($r['status']!=='paid'||($r['appointment_status']??'scheduled')!=='scheduled'||isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress'])||!is_array($r['notification_jobs']??null))continue;
+        if($r['status']!=='paid'||isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress'])||!is_array($r['notification_jobs']??null))continue;
+        if(($r['appointment_status']??null)==='cancelled'){
+            $job=$r['notification_jobs']['cancel']??[];
+            if(($job['status']??null)==='pending'&&is_int($job['due']??null)&&$job['due']<=$now){
+                try{$payload=tmiLiveMailPayload($r,'cancel',$now);}catch(DomainException $e){$r['notification_jobs']['cancel']['status']='review';$r['cancellation_notice']='review';continue;}
+                $r['notification_jobs']['cancel']['status']='attempted';$r['notification_jobs']['cancel']['at']=$now;$r['cancellation_notice']='attempted';
+                return ['id'=>$r['id'],'type'=>'cancel','payload'=>$payload];
+            }
+            continue;
+        }
+        if(($r['appointment_status']??'scheduled')!=='scheduled')continue;
         foreach(['confirm','24h','1h'] as $type){
             $job=$r['notification_jobs'][$type]??[];
             if(($job['status']??null)!=='pending'||!is_int($job['due']??null))continue;
@@ -31,7 +41,7 @@ function tmiLiveMailClaim(array &$rows,int $now):?array{
 function tmiLiveMailFinish(array &$rows,string $id,string $type,bool $ok,int $now):void{
     foreach($rows as &$r)if($r['id']===$id&&($r['notification_jobs'][$type]['status']??null)==='attempted'){
         $r['notification_jobs'][$type]['status']=$ok?'accepted':'uncertain';
-        $r['notification_jobs'][$type]['finished_at']=$now;return;
+        $r['notification_jobs'][$type]['finished_at']=$now;if($type==='cancel')$r['cancellation_notice']=$ok?'accepted':'uncertain';return;
     }
     throw new DomainException('Estado de notificación no válido.');
 }
@@ -71,6 +81,7 @@ function tmiLiveMailQueueRun():array{
 function tmiLiveMailQueueSelfTest():int{
     $now=2000000000;$r=['id'=>str_repeat('a',24),'environment'=>'live','service'=>'tarot','price_cents'=>3000,'status'=>'paid','capture'=>'CAPTURE1234','start'=>$now+172800,'end'=>$now+178200,'meet'=>'https://meet.google.com/abc-defg-hij','calendar_status'=>'meet_ready','consultant'=>['name'=>'Prueba ficticia','email'=>'synthetic@tmi-rehearsal.invalid','zone'=>'Europe/Madrid']];
     $n=0;$check=function(bool $v)use(&$n){if(!$v)throw new LogicException('Queue test failed');$n++;};
+    $r['contract_snapshot']='Condiciones simuladas';$r['contract_hash']=hash('sha256',$r['contract_snapshot']);$r['policy_version']='test';$r['policy_accepted_at']=$now;
     $r['notification_jobs']=tmiLiveNotificationPlan($r,$now);
     $rows=[$r];$check(tmiLiveMailClaim($rows,$now)===null&&$rows[0]['notification_jobs']['confirm']['status']==='review');
     // Synthetic address below is used only to construct bytes; no transport is invoked.
