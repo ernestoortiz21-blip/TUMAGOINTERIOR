@@ -9,8 +9,8 @@ function tmiDriveResourceIds(array $input):array{
  $slots=tmiDriveResourceSlots();$out=[];$seen=[];
  foreach($slots as $slot=>$label){
   $id=$input[$slot]??null;
-  if(!is_string($id))throw new DomainException('Falta seleccionar: '.$label);
-  tmiDriveId($id);
+  if(!is_string($id)||trim($id)==='')throw new DomainException('Falta seleccionar: '.$label);
+  try{tmiDriveId($id);}catch(DomainException $e){throw new DomainException('Identificador no válido en: '.$label);}
   if(isset($seen[$id]))throw new DomainException('No reutilices el mismo archivo en varios campos.');
   $seen[$id]=true;$out[$slot]=$id;
  }
