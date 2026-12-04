@@ -6,12 +6,12 @@ function tmiLiveMailPayload(array $r,string $type,int $now):array{
     $d=tmiLiveNotificationDraft($r,$type);
     $recipient=$d['recipient'];$sender='tumagointerior@tumagointerior.es';
     if(!preg_match('/^[a-f0-9]{24}$/D',$r['id'])||preg_match('/[\r\n\x00<>]/',$recipient)||preg_match('/@(?:example\.(?:com|org|net|invalid)|[^@]*\.invalid|[^@]*\.test)$/i',$recipient))throw new DomainException('Destinatario de producción no válido.');
-    $headers=['Date: '.gmdate('D, d M Y H:i:s',$now).' +0000','From: Tu Mago Interior <'.$sender.'>','To: <'.$recipient.'>','Reply-To: '.$sender,'Subject: =?UTF-8?B?'.base64_encode($d['subject']).'?=','Message-ID: <live-'.$type.'-'.$r['id'].'@tumagointerior.es>','MIME-Version: 1.0','Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64'];
+    $headers=['Date: '.gmdate('D, d M Y H:i:s',$now).' +0000','From: Tu Mago Interior <'.$sender.'>','To: <'.$recipient.'>','Reply-To: '.$sender,'Subject: =?UTF-8?B?'.base64_encode($d['subject']).'?=','Message-ID: <live-'.$type.'-'.$r['id'].(!empty($r['notification_revision'])?'-r'.(int)$r['notification_revision']:'').'@tumagointerior.es>','MIME-Version: 1.0','Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64'];
     return ['recipient'=>$recipient,'body'=>implode("\r\n",$headers)."\r\n\r\n".chunk_split(base64_encode($d['html']),76,"\r\n")];
 }
 function tmiLiveMailClaim(array &$rows,int $now):?array{
     foreach($rows as &$r){
-        if($r['status']!=='paid'||($r['appointment_status']??'scheduled')!=='scheduled'||isset($r['cancellation_in_progress'])||!is_array($r['notification_jobs']??null))continue;
+        if($r['status']!=='paid'||($r['appointment_status']??'scheduled')!=='scheduled'||isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress'])||!is_array($r['notification_jobs']??null))continue;
         foreach(['confirm','24h','1h'] as $type){
             $job=$r['notification_jobs'][$type]??[];
             if(($job['status']??null)!=='pending'||!is_int($job['due']??null))continue;
@@ -54,7 +54,7 @@ function tmiLiveMailQueueRun():array{
     $counts=['accepted'=>0,'uncertain'=>0,'calendar_pending'=>0];
     $sync=tmiLiveLedgerStore(function(array &$rows){
         $now=time();
-        foreach($rows as &$r)if($r['status']==='paid'&&($r['appointment_status']??'scheduled')==='scheduled'&&!isset($r['cancellation_in_progress'])&&$r['start']>$now&&($r['calendar_status']??null)!=='meet_ready'&&($r['calendar_attempt_at']??0)<=$now-300){
+        foreach($rows as &$r)if($r['status']==='paid'&&($r['appointment_status']??'scheduled')==='scheduled'&&!isset($r['cancellation_in_progress'])&&!isset($r['reschedule_in_progress'])&&$r['start']>$now&&($r['calendar_status']??null)!=='meet_ready'&&($r['calendar_attempt_at']??0)<=$now-300){
             $r['calendar_attempt_at']=$now;return $r['id'];
         }return null;
     });
