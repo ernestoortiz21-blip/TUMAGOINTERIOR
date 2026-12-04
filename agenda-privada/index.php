@@ -63,6 +63,8 @@ require_once __DIR__.'/report-delivery.php';
 require_once __DIR__.'/report-transport.php';
 require_once __DIR__.'/report-queue.php';
 require_once __DIR__.'/consent-admin.php';
+require_once __DIR__.'/meet-evidence.php';
+require_once __DIR__.'/document-sync.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -242,6 +244,19 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if($action==='meet_evidence_save'){
+            $step='expedientes';$permissions=[];
+            foreach(['preparation','transcription','ai_processing','sensitive_data','delivery'] as $k)$permissions[$k]=tmiPreviewInput($k)==='1';
+            tmiMeetEvidenceSave(tmiPreviewInput('id'),tmiPreviewInput('notes_doc'),tmiPreviewInput('notes_location'),tmiPreviewInput('verified')==='1',$permissions,tmiPreviewInput('prior_capture')==='1');
+            $_SESSION['flash']='Notas y autorizaciones registradas. Envíos bloqueados.';
+            tmiPreviewRedirect('','','book','expedientes');
+        }
+        if($action==='document_sync'){
+            $step='expedientes';
+            tmiSyncRegister(tmiPreviewInput('id'),tmiPreviewInput('sync_kind'),tmiPreviewInput('verified')==='1');
+            $_SESSION['flash']='Documentos comprobados y registrados.';
+            tmiPreviewRedirect('','','book','expedientes');
+        }
         if(in_array($action,['consent_record','consent_withdraw'],true)){
             $step='expedientes';$permissions=[];
             foreach(['preparation','transcription','ai_processing','sensitive_data','delivery'] as $k)$permissions[$k]=tmiPreviewInput($k)==='1';
@@ -1060,7 +1075,7 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <?php elseif($view==='book'&&$step==='drive'):?>
 <?php tmiDriveAdminRender($csrf); ?>
 <?php elseif($view==='book'&&$step==='expedientes'):?>
-<?php if(tmiPreviewQuery('consent')!=='')tmiConsentAdminRender(tmiPreviewQuery('consent'),$csrf);elseif(tmiPreviewQuery('review')!=='')tmiReviewAdminRender(tmiPreviewQuery('review'),$csrf);else tmiConsultantDashboardRender(); ?>
+<?php if(tmiPreviewQuery('meet_notes')!=='')tmiMeetEvidenceRender(tmiPreviewQuery('meet_notes'),$csrf);elseif(tmiPreviewQuery('sync')!=='')tmiSyncRender(tmiPreviewQuery('sync'),$csrf);elseif(tmiPreviewQuery('consent')!=='')tmiConsentAdminRender(tmiPreviewQuery('consent'),$csrf);elseif(tmiPreviewQuery('review')!=='')tmiReviewAdminRender(tmiPreviewQuery('review'),$csrf);else tmiConsultantDashboardRender(); ?>
 <?php elseif($view==='book'&&$step==='consultantes'):?>
 <section class="admin"><h2>Ficha del consultante · Vista previa 9.1</h2><div class="notice"><strong>Entorno privado de pruebas</strong><p>Utiliza exclusivamente datos ficticios. Esta pantalla prepara una ficha ficticia en la sesión. Al elegir horario se vincula a la reserva Sandbox y se guarda en el almacenamiento privado de pruebas. No introduzcas datos reales. La política de privacidad definitiva debe aprobarse antes de publicar.</p></div>
 <form method="post" action="?step=consultantes"><input type="hidden" name="csrf" value="<?=$csrf?>">
