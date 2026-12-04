@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
-// No release constant is defined anywhere by this controller.
-// Future release requires code approval AND a separate private configuration.
+// Delivery is independent of commercial booking; explicit private configuration and human approval remain mandatory.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiReportTransportClaim')){http_response_code(404);exit;}
 function tmiReportQueueConfig():bool{
  if(PHP_SAPI!=='cli'||!defined('TMI_REPORT_TRANSPORT_RELEASE')||TMI_REPORT_TRANSPORT_RELEASE!==true)return false;
@@ -16,7 +15,15 @@ function tmiReportQueueEligible(array $r):bool{
 function tmiReportQueueRevision(array $r,string $token):string{
  $id=tmiDriveId($r['drive_job']['documents']['03']??'');
  $m=tmiDriveRequest($token,'GET','/files/'.rawurlencode($id).'?'.http_build_query(['fields'=>'id,mimeType,trashed,shared,driveId,parents,appProperties']));
- return tmiReviewAdminTarget($r,$m,tmiDocsRequest($token,$id));
+ $rev=tmiReviewAdminTarget($r,$m,tmiDocsRequest($token,$id));
+ if(!tmiReviewSynced($r,tmiReportReviewRevision($rev)))throw new DomainException('Sincronizacion no vigente.');
+ foreach(['04','06'] as $slot){
+  $doc=tmiDriveId($r['drive_job']['documents'][$slot]??'');
+  $meta=tmiDriveRequest($token,'GET','/files/'.rawurlencode($doc).'?'.http_build_query(['fields'=>'id,mimeType,trashed,shared,driveId,parents,appProperties']));
+  if(tmiSyncTarget($r,$slot,$meta,tmiDocsRequest($token,$doc))!==($r['report_sync']['documents'][$slot]??null))throw new DomainException('Documentos de sesion modificados.');
+ }
+ if(($r['report_review']['delivery']['consent_ref']??null)!==($r['preparation_authorization']['evidence_ref']??null))throw new DomainException('Evidencia de entrega no coincide.');
+ return $rev;
 }
 function tmiReportQueueRun():array{
  if(!tmiReportQueueConfig())return ['status'=>'blocked'];
