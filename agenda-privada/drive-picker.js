@@ -28,6 +28,7 @@
     if (!field) return;
     const folder = slot === "parent";
     const view = new google.picker.DocsView(folder ? google.picker.ViewId.FOLDERS : google.picker.ViewId.DOCS);
+    view.setMode(google.picker.DocsViewMode.LIST);
     view.setIncludeFolders(folder);
     view.setSelectFolderEnabled(folder);
     view.setMimeTypes(folder ? "application/vnd.google-apps.folder" : "application/vnd.google-apps.document");
