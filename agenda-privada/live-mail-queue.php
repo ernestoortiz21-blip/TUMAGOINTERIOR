@@ -46,7 +46,7 @@ function tmiLiveMailFinish(array &$rows,string $id,string $type,bool $ok,int $no
     throw new DomainException('Estado de notificación no válido.');
 }
 function tmiLiveMailSend(array $cfg,array $payload):bool{
-    tmiLiveTransportPermit(tmiLiveTransportConfig());
+    tmiLiveWorkerPermit();
     if(($cfg['automation_live']??false)!==true)throw new DomainException('SMTP Live no habilitado.');
     $sender='tumagointerior@tumagointerior.es';$recipient=$payload['recipient'];$body=$payload['body'];$offset=0;
     $ch=curl_init('smtps://smtp.hostinger.com:465');if(!$ch)return false;
@@ -58,7 +58,7 @@ function tmiLiveMailSend(array $cfg,array $payload):bool{
 }
 function tmiLiveMailQueueRun():array{
     if(PHP_SAPI!=='cli')throw new DomainException('Solo CLI.');
-    tmiLiveTransportPermit(tmiLiveTransportConfig());
+    tmiLiveWorkerPermit();
     $cfg=tmiConfirmationSmtpConfig();
     if(($cfg['automation_live']??false)!==true)throw new DomainException('SMTP Live no habilitado.');
     $counts=['accepted'=>0,'uncertain'=>0,'calendar_pending'=>0];
