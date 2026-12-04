@@ -14,6 +14,7 @@ const TMI_DEMO_CONTACTS=['demo1'=>['Consultante de prueba 1','consultante1@examp
 define('TMI_AGENDA_INTERNAL',true);
 require_once __DIR__.'/booking-core.php';
 require_once __DIR__.'/legal-core.php';
+require_once __DIR__.'/commercial-release.php';
 require_once __DIR__.'/security.php';
 require_once __DIR__.'/release-policy.php';
 require_once __DIR__.'/sandbox-payment.php';
@@ -122,12 +123,13 @@ try{
     }
     unset($pilotConfig,$pilotLegal);
 }catch(Throwable $e){}
+try{tmiCommercialReleaseBoot();}catch(Throwable $e){}
 // CLI only: no web route can trigger automatic mail. Same private storage and sandbox guard.
 if(PHP_SAPI==='cli'){
     if(($argv[1]??'')==='--smtp-live-queue'){
         try{
             $result=['recovery'=>tmiLiveRecoveryRun()];
-            try{tmiLiveTransportPermit(tmiLiveTransportConfig());}catch(DomainException $e){$result['mail']='blocked';echo json_encode($result,JSON_THROW_ON_ERROR)."\n";exit(0);}
+            try{tmiLiveWorkerPermit();}catch(DomainException $e){$result['mail']='blocked';echo json_encode($result,JSON_THROW_ON_ERROR)."\n";exit(0);}
             $result['mail']=tmiLiveMailQueueRun();
             echo json_encode($result,JSON_THROW_ON_ERROR)."\n";exit(0);
         }
@@ -361,7 +363,8 @@ try{
                 'Bloqueo de publicación'=>fn()=>tmiReleasePolicySelfTest(),
                 'Retención pública simulada'=>fn()=>tmiPublicHoldSelfTest(),
                 'Contratación comercial'=>fn()=>tmiCommercialSelfTest(),
-                'Sesión consultante'=>fn()=>tmiCommercialSessionSelfTest()
+                'Sesión consultante'=>fn()=>tmiCommercialSessionSelfTest(),
+                'Límites de solicitudes'=>fn()=>tmiCommercialRateSelfTest()
             ];
             foreach($probes as $label=>$probe){try{$probe();$out[$label]=true;}catch(Throwable $e){$out[$label]=false;}}
             $_SESSION['release_preflight_result']=['at'=>time(),'checks'=>$out];
