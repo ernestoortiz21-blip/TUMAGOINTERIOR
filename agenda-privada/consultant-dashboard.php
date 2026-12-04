@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Read-only administrative view. Never expose raw ledger, contact details or tokens.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiAdminSessionFresh')||!function_exists('tmiLiveLedgerStore')){http_response_code(404);exit;}
+require_once __DIR__.'/consultant-work-status.php';
 function tmiConsultantDashboardRows(array $rows):array{
  $out=[];
  foreach($rows as $r){
@@ -12,7 +13,7 @@ function tmiConsultantDashboardRows(array $rows):array{
   $expected=$r['service']==='registros'?6:3;
   $count=0;foreach(($job['documents']??[]) as $slot=>$fid)if(in_array((string)$slot,$r['service']==='registros'?['01','02','03','04','06','07']:['01','04','07'],true)&&is_string($fid)&&preg_match('/^[A-Za-z0-9_-]{10,200}$/D',$fid))$count++;
   $status=isset($job['attempt'])?'Revisión de escritura pendiente':($folder===null?'Sin expediente':($count===$expected?'Documentos registrados':'Expediente parcial'));
-  $out[]=['reference'=>strtoupper(substr($r['id'],0,12)),'service'=>SERVICES[$r['service']][0],'start'=>$r['start'],'appointment'=>($r['appointment_status']??'scheduled'),'folder'=>$folder,'documents'=>$count,'expected'=>$expected,'status'=>$status];
+  $out[]=['reference'=>strtoupper(substr($r['id'],0,12)),'service'=>SERVICES[$r['service']][0],'start'=>$r['start'],'appointment'=>($r['appointment_status']??'scheduled'),'folder'=>$folder,'documents'=>$count,'expected'=>$expected,'status'=>$status,'work_status'=>tmiConsultantWorkLabel(tmiConsultantWorkStatus($r))];
  }
  usort($out,fn($a,$b)=>$b['start']<=>$a['start']);
  return $out;
@@ -25,6 +26,7 @@ function tmiConsultantDashboardRender():void{
  if(!$rows)echo '<p>No hay reservas comerciales pagadas registradas.</p>';
  foreach(array_slice($rows,0,100) as $r){
   echo '<article class="notice"><h3>'.tmiPreviewH($r['service']).' · '.tmiPreviewH($r['reference']).'</h3><p>'.tmiPreviewH(date('d/m/Y H:i',$r['start'])).' (Madrid) · '.tmiPreviewH((string)$r['appointment']).'</p><p>'.tmiPreviewH($r['status']).' · '.$r['documents'].'/'.$r['expected'].' documentos</p>';
+  echo '<p>Trabajo espiritual: '.tmiPreviewH($r['work_status']).'</p>';
   if($r['folder']!==null)echo '<p><a href="https://drive.google.com/drive/folders/'.rawurlencode($r['folder']).'" rel="noreferrer noopener" target="_blank">Abrir expediente registrado en Drive</a></p>';
   echo '</article>';
  }
@@ -39,5 +41,6 @@ function tmiConsultantDashboardSelfTest():int{
  $bad=$r;$bad['status']='held';if(tmiConsultantDashboardRows([$bad])!==[])throw new LogicException('Unpaid included');
  $bad=$r;$bad['environment']='sandbox';if(tmiConsultantDashboardRows([$bad])!==[])throw new LogicException('Sandbox included');
  $bad=$r;$bad['drive_job']=['folder'=>'https://example.invalid'];if(tmiConsultantDashboardRows([$bad])[0]['folder']!==null)throw new LogicException('Invalid link');
- return 5;
+ if($p[0]['work_status']!=='Pendiente de expediente completo')throw new LogicException('Work status missing');
+ return 6;
 }
