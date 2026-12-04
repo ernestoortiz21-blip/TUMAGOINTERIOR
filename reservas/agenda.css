@@ -7,3 +7,6 @@ footer{background:var(--panel)}.button.outline{color:var(--purple);background:#f
 @media(max-width:950px){.summary,.scheduler{padding:24px}.calendar-layout{gap:16px}}
 @media(max-width:760px){.demo{grid-template-columns:1fr}.summary{border-right:0;border-bottom:1px solid #e6dece}.summary .session-emblem{width:48px;height:48px;float:right}.summary .session-desc{margin-top:12px}.session-meta{margin:12px 0}.calendar-layout{grid-template-columns:minmax(0,1.3fr) minmax(115px,.8fr)}}
 @media(max-width:480px){.summary,.scheduler{padding:20px}.calendar-layout{grid-template-columns:1fr}.time-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}.month-grid{gap:7px}.crumb{font-size:.72rem;gap:8px 12px}.weekday{font-size:.62rem}.day-button{font-size:.85rem}}
+
+/* Automatic timezone and stacked slot labels */
+.zone-auto{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:.8rem;color:var(--muted)}.zone-auto strong{color:var(--ink)}#booking-zone-supported[hidden]{display:none!important}.time-list .choice{flex-direction:column;gap:3px;min-height:60px;padding:9px 6px;line-height:1.3;text-align:center}.slot-hour{font-size:.98rem;font-weight:700}.time-list .choice .slot-zone{display:block;font-size:.67rem;font-weight:400;color:#665d67}.time-list .choice.active .slot-zone{color:#29232a}
