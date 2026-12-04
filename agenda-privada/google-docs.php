@@ -14,14 +14,14 @@ function tmiDocsRequest(string $token,string $id,?array $body=null):array{
 function tmiDocsReplacementPlan(array $doc,array $values):array{
  $rev=$doc['revisionId']??null;
  if(!is_string($rev)||$rev==='')throw new DomainException('Revisión del documento no disponible.');
- $allowed=['{{TMI_NAME}}','{{TMI_BIRTH}}','{{TMI_REFERENCE}}','{{TMI_SERVICE}}','{{TMI_SESSION_DATE}}','{{TMI_STATUS}}'];
+ $allowed=array_map(fn($k)=>'{{TMI_'.$k.'}}', ['NAME','BIRTH','REFERENCE','SERVICE','SESSION_DATE','STATUS','ORIGINAL','NORMALIZED','WORDS','FREQUENCY','LETTER_COUNT','TOTAL','LIFE','EXPRESSION','SOUL','PERSONALITY','BIRTHDAY','MATURITY','ATTITUDE','BALANCE','YEAR','MONTH','LESSONS','DEBTS','ROOTS','PINNACLES','CHALLENGES','AGES','HYPOTHESES','QUESTIONS','STUDY_DATE','STAGE','INTEGRATION',...array_map(fn($i)=>'SECTION_'.$i,range(1,10))]);
  $text='';
  foreach($doc['body']['content']??[] as $block){
   foreach($block['paragraph']['elements']??[] as $e)$text.=$e['textRun']['content']??'';
  }
  $requests=[];
  foreach($values as $marker=>$value){
-  if(!in_array($marker,$allowed,true)||!is_string($value)||strlen($value)>500||preg_match('/[\x00-\x1F\x7F]/',$value)||str_contains($value,'{{TMI_')||substr_count($text,$marker)!==1)throw new DomainException('Marcador ausente, repetido o inválido.');
+  if(!in_array($marker,$allowed,true)||!is_string($value)||strlen($value)>16000||!preg_match('//u',$value)||preg_match('/[\x00-\x09\x0B-\x1F\x7F]/',$value)||str_contains($value,'{{TMI_')||substr_count($text,$marker)!==1)throw new DomainException('Marcador ausente, repetido o inválido.');
   $requests[]=['replaceAllText'=>['containsText'=>['text'=>$marker,'matchCase'=>true],'replaceText'=>$value]];
  }
  if(!$requests)throw new DomainException('Sin cambios.');
@@ -35,4 +35,15 @@ function tmiDocsFill(string $token,string $id,array $values):void{
  $out=tmiDocsRequest($token,$id,$plan);
  if(count($out['replies']??[])!==count($plan['requests']))throw new DomainException('Cambios sin confirmar.');
  foreach($out['replies'] as $reply)if(($reply['replaceAllText']['occurrencesChanged']??null)!==1)throw new DomainException('Sustitución no confirmada; revisión manual.');
+}
+
+function tmiDocsReplacementSelfTest():int{
+ $doc=['revisionId'=>'fixture-revision','body'=>['content'=>[['paragraph'=>['elements'=>[['textRun'=>['content'=>'{{TMI_SECTION_1}}']]]]]]]];
+ $p=tmiDocsReplacementPlan($doc,['{{TMI_SECTION_1}}'=>'Reflexión preliminar']);
+ if(count($p['requests'])!==1||$p['writeControl']['requiredRevisionId']!=='fixture-revision')throw new LogicException('Docs revision guard');
+ $n=1;
+ foreach([['{{TMI_EXPRESSION}}'=>'9'],['{{TMI_SECTION_1}}'=>'{{TMI_NAME}}'],['{{UNKNOWN}}'=>'x']] as $bad){
+  try{tmiDocsReplacementPlan($doc,$bad);throw new LogicException('Invalid marker accepted');}catch(DomainException $e){$n++;}
+ }
+ return $n;
 }
