@@ -50,8 +50,15 @@ function tmiReviewAdminRender(string $id,string $csrf):void{
  $action=$same&&($old['state']??null)==='pending_review'?'approve':'submit';
  if($same&&in_array($old['state']??null,['approved','pdf_ready'],true)){
  echo '<p>Aprobacion vigente en la version consultada. Envio bloqueado.</p>';
+ if(isset($old['pdf_export']['pdf_sha256'])&&is_string($old['pdf_export']['pdf_sha256'])&&preg_match('/^[a-f0-9]{64}$/D',$old['pdf_export']['pdf_sha256'])){
+ $pdfHash=$old['pdf_export']['pdf_sha256'];
+ $hidden='<input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'"><input type="hidden" name="pdf_hash" value="'.tmiPreviewH($pdfHash).'">';
+ echo '<p>PDF registrado · huella '.tmiPreviewH(substr($pdfHash,0,12)).'</p><form method="post" action="?step=expedientes">'.$hidden.'<button name="action" value="report_pdf_download">Descargar PDF privado</button></form>';
+ if(($old['state']??null)==='approved')echo '<form method="post" action="?step=expedientes">'.$hidden.'<label><input type="checkbox" name="visual_checked" value="1" required> He revisado todas las paginas, el emblema, los datos, las oraciones y la maquetacion de este PDF exacto.</label><button name="action" value="report_pdf_visual_approve">Aprobar PDF visualmente</button></form>';
+ else echo '<p>PDF aprobado visualmente. Envio real bloqueado.</p>';
+ }
  if(($old['state']??null)==='approved'){
- if(isset($old['pdf_export']))echo '<p>PDF exportado; pendiente de comprobacion visual.</p>';
+ if(isset($old['pdf_export']))echo '<p>Exportacion registrada; comprueba el archivo antes de aprobar.</p>';
  else echo '<form method="post" action="?step=expedientes"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'"><button name="action" value="report_pdf_export">Generar PDF aprobado</button></form>';
  }
  }
