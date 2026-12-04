@@ -217,7 +217,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links','commercial-preview'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -431,7 +431,8 @@ try{
             $rows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);
             if(!tmiLiveSlotFree($rows,$busy,$f['start'],$f['end'],time()))throw new DomainException('Horario no disponible.');
             unset($_SESSION['live_form_draft']);
-            $_SESSION['live_form_success']=true;
+            $sim=$f;$sim['id']=bin2hex(random_bytes(12));$sim['environment']='live';$sim['status']='held';$payload=tmiLiveOrderPayload($sim);
+            $_SESSION['live_form_success']=['service'=>$f['service'],'amount'=>$payload['purchase_units'][0]['amount']['value'],'start'=>$f['start'],'end'=>$f['end']];
             $_SESSION['flash']='Formulario enviado correctamente.  '.SERVICES[$f['service']][0].' · '.number_format($f['price_cents']/100,2,',','.').' EUR. Sin reserva ni cobro.';
             tmiPreviewRedirect($date,$service,'book','live-form');
         }
@@ -697,7 +698,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.24</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.25</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -749,10 +750,15 @@ try{$legal=tmiLiveLegalConfig();$checks['Archivo legal completo y privado']=true
 $checks['Condiciones legales aprobadas para producción']=defined('TMI_LIVE_LEGAL_VERSION');
 $checks['Piloto privado autorizado']=defined('TMI_LIVE_RELEASE_APPROVED')&&TMI_LIVE_RELEASE_APPROVED===true;
 $checks['Publicación pública autorizada']=false;
+$checks['Nuevos cobros del piloto bloqueados']=!defined('TMI_NEW_PILOT_ALLOWED');
 foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?>
 <form method="post" action="?step=release-check"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="release_preflight">Ejecutar comprobación integral sin cobros</button></form>
 <?php $pf=$_SESSION['release_preflight_result']??null;if(is_array($pf)):?><h3>Última comprobación integral</h3><p><?=tmiPreviewH(date('d/m/Y H:i',$pf['at']))?> · Madrid</p><?php foreach($pf['checks'] as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?><p>No se han creado órdenes ni eventos, ni se han enviado correos. SMTP comprueba conexión, no entrega.</p><?php endif;?>
 <?php foreach($diagnostics as $message):?><p class="notice"><?=tmiPreviewH($message)?></p><?php endforeach;?><p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
+<?php elseif($view==='book'&&$step==='commercial-preview'):?>
+<section class="admin"><h2>Reserva tu encuentro</h2><p class="notice">Vista privada comercial · Tarifas finales. No se crean órdenes ni se cobra dinero. Calendly sigue activo.</p>
+<?php foreach(SERVICES as $key=>$svc):?><div class="notice"><h3><?=tmiPreviewH($svc[0])?></h3><p><?=intval($svc[1])?> minutos · Google Meet</p><p><strong><?=number_format(TMI_SERVICE_PRICES_CENTS[$key]/100,2,',','.')?> €</strong> · Impuestos incluidos cuando procedan</p><a class="primary nextlink" href="?step=live-form&amp;service=<?=tmiPreviewH($key)?>">Elegir fecha y hora</a></div><?php endforeach;?>
+<p><a href="?step=release-check">Comprobación de lanzamiento</a></p></section>
 <?php elseif($view==='book'&&$step==='payment-links'):?>
 <section class="admin"><h2>Enlaces de pago PayPal</h2><h3>Consultar pagos de prueba recibidos</h3><p>Solo lectura · últimos dos días · importe positivo de 1 EUR. No asigna pagos a reservas.</p>
 <form method="post" action="?step=payment-links"><input type="hidden" name="csrf" value="<?=$csrf?>"><label class="formlabel">ID de transacción del vendedor (opcional)</label><input class="field" name="transaction_id" maxlength="40"><button class="secondary" name="action" value="hosted_report">Consultar transacciones PayPal</button></form>
@@ -811,16 +817,15 @@ if(in_array($rs['state'],['awaiting_payment','review'],true)&&tmiPreviewQuery('c
 $lf=$_SESSION['live_form_draft']??[];
 if(($lf['expires']??0)<time()){unset($_SESSION['live_form_draft']);$lf=[];}
 $ld=($lf['service']??null)===$service?($lf['data']??[]):[];
-$pilot=false;
-try{$pc=tmiLiveTransportConfig();tmiLiveTransportPermit($pc);$pl=tmiLiveLegalConfig();$pilot=$service==='tarot'&&defined('TMI_LIVE_LEGAL_VERSION')&&$pl['approved']===true&&$pl['terms_version']===TMI_LIVE_LEGAL_VERSION&&in_array($pl['tax_status'],['included','exempt'],true);unset($pc,$pl);}catch(Throwable $e){}
+$pilot=false; // Pilot completed. Commercial preview does not accept payments.
 $_SESSION['live_checkout_id']??=bin2hex(random_bytes(12));
 $lfSlots=[];$lfAvailability=true;
 try{$lfRows=tmiLiveLedgerStore(fn(array &$rows)=>$rows);$lfBusy=tmiLiveRequireGoogleBusy(strtotime($date.' 00:00:00'),strtotime($date.' +1 day'));foreach(tmiPreviewSlots($date,SERVICES[$service][1]) as $sl)if(tmiLiveSlotFree($lfRows,$lfBusy,$sl['start'],$sl['end'],time()))$lfSlots[]=$sl;}catch(Throwable $e){$lfAvailability=false;}
 $lv=fn($k)=>tmiPreviewH((string)($ld[$k]??''));
-$sent=!empty($_SESSION['live_form_success']);unset($_SESSION['live_form_success']);
+$sent=$_SESSION['live_form_success']??null;unset($_SESSION['live_form_success']);
 ?>
-<section class="admin"><h2>Reserva tu encuentro</h2><p class="notice"><?=$pilot?'Piloto privado: importe real de 1 EUR, distinto de la tarifa comercial. No es Sandbox.':'Vista privada de ensayo. Introduce exclusivamente datos ficticios y correo @example.invalid. No se realizará ningún pago.'?></p><?php if(!$lfAvailability):?><p class="notice">No se pudo verificar la disponibilidad. No se ofrecen horarios hasta recuperar la conexión.</p><?php endif;?>
-<?php if($sent):?><div class="notice" role="status"><strong>✓ Formulario enviado correctamente</strong><p>Datos validados. Esta prueba no confirma una cita ni realiza un cobro.</p></div><?php else:?>
+<section class="admin"><p><a href="?step=commercial-preview">‹ Volver a servicios</a></p><h2>Reserva tu encuentro</h2><p class="notice"><?=$pilot?'Piloto privado: importe real de 1 EUR, distinto de la tarifa comercial. No es Sandbox.':'Vista privada de ensayo. Introduce exclusivamente datos ficticios y correo @example.invalid. No se realizará ningún pago.'?></p><?php if(!$lfAvailability):?><p class="notice">No se pudo verificar la disponibilidad. No se ofrecen horarios hasta recuperar la conexión.</p><?php elseif(!$lfSlots):?><p class="notice">No quedan horarios disponibles en esta fecha. Selecciona otro día y pulsa Consultar horarios.</p><?php endif;?>
+<?php if(is_array($sent)):?><div class="notice" role="status"><strong>✓ Formulario y tarifa validados</strong><p><?=tmiPreviewH(SERVICES[$sent['service']][0])?> · <?=tmiPreviewH($sent['amount'])?> EUR</p><p><?=tmiPreviewH(date('d/m/Y H:i',$sent['start']))?> – <?=tmiPreviewH(date('H:i',$sent['end']))?> (Madrid)</p><p>Se ha comprobado el importe de la orden simulada. No se ha contactado con PayPal, reservado la cita ni realizado un cobro.</p><a href="?step=commercial-preview">Volver a servicios</a></div><?php else:?>
 <?php if(!isset(SERVICES[tmiPreviewQuery('service')])&&!isset(SERVICES[tmiPreviewInput('service')])):?><p>Selecciona primero el servicio desde la agenda.</p><a class="primary nextlink" href="<?=PREVIEW_URL?>">Elegir servicio</a><?php else:?>
 <p><strong><?=tmiPreviewH(SERVICES[$service][0])?></strong> · <?=SERVICES[$service][1]?> min · <?=number_format(($pilot?100:TMI_SERVICE_PRICES_CENTS[$service])/100,2,',','.')?> €</p>
 <form method="post" action="?step=live-form&amp;service=<?=tmiPreviewH($service)?>&amp;date=<?=tmiPreviewH($date)?>"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="service" value="<?=tmiPreviewH($service)?>">
