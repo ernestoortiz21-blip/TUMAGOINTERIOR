@@ -15,6 +15,7 @@ function tmiReportReviewTransition(array $r,string $action,string $document,stri
  $hash=tmiReportReviewRevision($revision);
  $old=$r['report_review']??[];
  $state=$old['state']??'preliminary';
+ if(in_array($old['delivery']['state']??null,['attempted','uncertain','smtp_accepted'],true))throw new DomainException('Intento de entrega previo; conciliacion manual requerida.');
  if($state==='delivered')throw new DomainException('Entrega registrada; revision manual');
  if($action==='submit'){
   if(($evidence['session_verified']??null)!==true||($evidence['consent_verified']??null)!==true||!is_string($evidence['source_ref']??null)||!preg_match('/^[A-Za-z0-9_-]{8,160}$/D',$evidence['source_ref']))throw new DomainException('Sesion o consentimiento no verificado');
@@ -36,7 +37,7 @@ function tmiReportReviewStatus(array $r):?string{
  if(!tmiReportReviewEligible($r))return null;
  $s=$r['report_review']??[];
  if(($s['document']??null)!==($r['drive_job']['documents']['03']??null)||!is_string($s['revision_hash']??null)||!preg_match('/^[a-f0-9]{64}$/D',$s['revision_hash']))return null;
- return match($s['state']??null){'pending_review'=>'report_pending_review','approved'=>'report_approved','pdf_ready'=>'report_pdf_ready',default=>null};
+ return match($s['state']??null){'pending_review'=>'report_pending_review','approved'=>'report_approved','pdf_ready'=>match($s['delivery']['state']??null){'prepared_blocked'=>'report_delivery_prepared','attempted'=>'report_delivery_attempted','uncertain'=>'report_delivery_uncertain',default=>'report_pdf_ready'},'delivered'=>'report_delivered',default=>null};
 }
 function tmiReportReviewSelfTest():int{
  $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'documents'=>['03'=>'report-fixture-123']]];
