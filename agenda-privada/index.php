@@ -59,6 +59,7 @@ require_once __DIR__.'/drive-queue.php';
 require_once __DIR__.'/google-docs.php';
 require_once __DIR__.'/report-review-admin.php';
 require_once __DIR__.'/report-pdf.php';
+require_once __DIR__.'/report-delivery.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -234,6 +235,12 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if($action==='report_delivery_prepare'){
+            $step='expedientes';
+            tmiReportDeliveryPrepare(tmiPreviewInput('id'),tmiPreviewInput('review_hash'),tmiPreviewInput('pdf_hash'),tmiPreviewInput('recipient'),tmiPreviewInput('delivery_consent_ref'),tmiPreviewInput('delivery_confirmed')==='1');
+            $_SESSION['flash']='Correo preparado. Envío real bloqueado; no se ha enviado ningún mensaje.';
+            tmiPreviewRedirect('','','book','expedientes');
+        }
         if(in_array($action,['report_pdf_download','report_pdf_visual_approve'],true)){
             $step='expedientes';
             $approve=$action==='report_pdf_visual_approve';
