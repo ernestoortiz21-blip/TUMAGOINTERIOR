@@ -34,6 +34,7 @@ function tmiLiveTransportSpec(array $r,string $operation):array{
 function tmiLiveTransportApproval(string $url):bool{
     return parse_url($url,PHP_URL_SCHEME)==='https'&&in_array(parse_url($url,PHP_URL_HOST),['www.paypal.com','paypal.com'],true)&&parse_url($url,PHP_URL_USER)===null&&parse_url($url,PHP_URL_PASS)===null&&parse_url($url,PHP_URL_PORT)===null;
 }
+final class TmiLivePayerCannotPay extends DomainException {}
 function tmiLiveTransportPost(array $r,string $operation):array{
     $cfg=tmiLiveTransportConfig();tmiLiveTransportPermit($cfg);
     $spec=tmiLiveTransportSpec($r,$operation);
@@ -48,6 +49,10 @@ function tmiLiveTransportPost(array $r,string $operation):array{
             if($basic!==null){$opts[CURLOPT_HTTPAUTH]=CURLAUTH_BASIC;$opts[CURLOPT_USERPWD]=$basic[0].':'.$basic[1];}
             if(!curl_setopt_array($ch,$opts))throw new RuntimeException('Live transport options');
             $raw=curl_exec($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
+            if(is_string($raw)&&$code===422&&str_ends_with($path,'/capture')){
+                $err=json_decode($raw,true);
+                if(($err['name']??null)==='UNPROCESSABLE_ENTITY'&&count($err['details']??[])===1&&($err['details'][0]['issue']??null)==='PAYER_CANNOT_PAY')throw new TmiLivePayerCannotPay('PayPal rechazó el medio de pago.');
+            }
             if($raw===false||$code<200||$code>=300)throw new RuntimeException('Live response uncertain');
             $out=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
             if(!is_array($out))throw new RuntimeException('Live response invalid');
