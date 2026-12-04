@@ -23,7 +23,11 @@ function tmiLiveClaimCapture(array &$rows,string $id,array $approved,string $mer
     foreach($rows as &$r)if($r['id']===$id){
         if($r['status']!=='order_created'||($r['expires']??0)<=$now)throw new DomainException('Captura no autorizada o ya iniciada.');
         $unit=tmiLiveOrderUnit($approved,$r);
-        if(($approved['status']??null)!=='APPROVED'||($unit['payee']['merchant_id']??null)!==$merchant)throw new DomainException('Pago no aprobado para este comercio.');
+        $status=$approved['status']??'UNKNOWN';
+        if(!is_string($status)||!preg_match('/^[A-Z_]{1,40}$/D',$status))$status='UNKNOWN';
+        if($status!=='APPROVED')throw new DomainException('PayPal: estado de orden '.$status.'. No se ha iniciado una nueva captura.');
+        $payee=$unit['payee']['merchant_id']??null;
+        if(!is_string($payee)||$merchant===''||!hash_equals($merchant,$payee))throw new DomainException('PayPal: orden APPROVED, pero identificador de comercio '.(is_string($payee)&&$payee!==''?'no coincide':'ausente').'. Captura bloqueada.');
         if(!tmiLiveSlotFree($rows,$busy,$r['start'],$r['end'],$now,$id))throw new DomainException('Horario no disponible.');
         $r['status']='capture_pending';$r['capture_started_at']=$now;return $r;
     }
