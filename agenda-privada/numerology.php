@@ -57,8 +57,8 @@ function tmiNumerologySelfTest():int{
  $r=tmiNumerology('Alma Ejemplo Luz','1992-03-15','2026-12-04');
  $check($r['main']['life']['value']===3);
  $check($r['name']['total']===54);
- $check($r['name']['vowels']===22&&$r['name']['consonants']===32);
- $check($r['main']['personality']['value']===5);
+ $check($r['name']['vowels']===21&&$r['name']['consonants']===33);
+ $check($r['main']['personality']['value']===33);
  $check($r['cycles']['year']['root']===1&&$r['cycles']['month']['root']===4);
  $check(tmiNumName('ÑÁ Y')['normalized']==='NA Y');
  $check(tmiNumName('ÑÁ Y')['consonants']===12);
