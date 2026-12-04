@@ -33,7 +33,7 @@ function tmiLiveCheckoutBegin(array $post,string $id):array{
     // Until a separate public release exists, permit only one private Tarot pilot.
     if($r['service']!=='tarot'||$r['price_cents']!==100)throw new DomainException('El piloto admite únicamente Tarot por 1 EUR.');
     tmiLiveLedgerStore(function(array &$rows)use($r){
-        foreach($rows as $existing)if($existing['id']!==$r['id']&&!($existing['status']==='cancelled'&&($existing['closure_reason']??null)==='pilot_unpaid'&&$existing['price_cents']===3000&&$existing['service']==='tarot'&&!isset($existing['capture'])))throw new DomainException('El piloto ya tiene una referencia. Revisión administrativa necesaria antes de otra prueba.');
+        foreach($rows as $existing)if($existing['id']!==$r['id']&&!($existing['status']==='cancelled'&&($existing['closure_reason']??null)==='pilot_unpaid'&&in_array($existing['price_cents'],[100,3000],true)&&$existing['service']==='tarot'&&in_array($existing['closure_paypal_status']??null,['CREATED','PAYER_ACTION_REQUIRED','VOIDED'],true)&&!isset($existing['capture'])))throw new DomainException('El piloto ya tiene una referencia. Revisión administrativa necesaria antes de otra prueba.');
         $busy=tmiLiveRequireGoogleBusy($r['start'],$r['end']);
         tmiLiveCheckoutInsert($rows,$r,$busy,time());
     });
