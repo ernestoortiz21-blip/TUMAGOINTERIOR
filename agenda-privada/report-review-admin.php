@@ -55,7 +55,11 @@ function tmiReviewAdminRender(string $id,string $csrf):void{
  $hidden='<input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'"><input type="hidden" name="pdf_hash" value="'.tmiPreviewH($pdfHash).'">';
  echo '<p>PDF registrado · huella '.tmiPreviewH(substr($pdfHash,0,12)).'</p><form method="post" action="?step=expedientes">'.$hidden.'<button name="action" value="report_pdf_download">Descargar PDF privado</button></form>';
  if(($old['state']??null)==='approved')echo '<form method="post" action="?step=expedientes">'.$hidden.'<label><input type="checkbox" name="visual_checked" value="1" required> He revisado todas las paginas, el emblema, los datos, las oraciones y la maquetacion de este PDF exacto.</label><button name="action" value="report_pdf_visual_approve">Aprobar PDF visualmente</button></form>';
- else echo '<p>PDF aprobado visualmente. Envio real bloqueado.</p>';
+ else{
+ echo '<p>PDF aprobado visualmente. Envio real bloqueado.</p>';
+ if(($old['delivery']['state']??null)==='prepared_blocked')echo '<p>Correo preparado y registrado. No enviado.</p>';
+ else echo '<form method="post" action="?step=expedientes">'.$hidden.'<label>Correo autorizado del consultante<input class="field" type="email" name="recipient" maxlength="254" required autocomplete="off"></label><label>Referencia del consentimiento de entrega<input class="field" name="delivery_consent_ref" minlength="8" maxlength="160" pattern="[A-Za-z0-9_-]+" required></label><label><input type="checkbox" name="delivery_confirmed" value="1" required> Confirmo el destinatario, la autorizacion vigente para recibir el PDF por correo y el archivo aprobado. Solo preparar, no enviar.</label><button name="action" value="report_delivery_prepare">Preparar correo de entrega</button></form>';
+ }
  }
  if(($old['state']??null)==='approved'){
  if(isset($old['pdf_export']))echo '<p>Exportacion registrada; comprueba el archivo antes de aprobar.</p>';
