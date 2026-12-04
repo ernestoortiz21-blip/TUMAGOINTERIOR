@@ -45,6 +45,9 @@ require_once __DIR__.'/withdrawal.php';
 require_once __DIR__.'/consultant-dashboard.php';
 require_once __DIR__.'/google-drive.php';
 require_once __DIR__.'/drive-oauth.php';
+require_once __DIR__.'/drive-resources.php';
+require_once __DIR__.'/drive-resource-store.php';
+require_once __DIR__.'/drive-picker-view.php';
 require_once __DIR__.'/drive-admin.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
@@ -179,7 +182,7 @@ if(PHP_SAPI==='cli'){
 }
 $ready=false;$authed=false;$error='';$state=[];$msg='';$zone='Europe/Madrid';$zoneSet=false;
 $view=tmiPreviewQuery('view')==='admin'?'admin':'book';
-$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','expedientes','drive','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links','commercial-preview','withdrawals'],true))$step='';
+$step=tmiPreviewQuery('step');if(!in_array($step,['details','receipt','payment','google','email','consultantes','expedientes','drive','drive-picker','paypal-live','legal','live-admin','live-form','live-receipt','live-return','release-check','live-method','payment-links','commercial-preview','withdrawals'],true))$step='';
 $service=tmiPreviewQuery('service');if(!isset(SERVICES[$service]))$service='tarot';
 $date=tmiPreviewQuery('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
 try{
@@ -217,6 +220,13 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if($action==='drive_resources_save'){
+            $step='drive-picker';
+            if(tmiPreviewInput('reviewed')!=='1'||!is_array($_POST['resource']??null))throw new DomainException('Confirma los recursos seleccionados.');
+            tmiDriveResourceSave($_POST['resource']);
+            $_SESSION['flash']='Recursos documentales verificados y guardados.';
+            tmiPreviewRedirect('','','book','drive');
+        }
         if($action==='drive_connect'){
             $step='drive';
             header('Location: '.tmiDriveOAuthStart(),true,303);exit;
@@ -722,6 +732,9 @@ $emailId=tmiPreviewQuery('id');if($emailId==='')$emailId=(string)($_SESSION['ema
 $emailRow=$authed&&$storageOK&&$step==='email'&&preg_match('/^[a-f0-9]{24}$/D',$emailId)?tmiPayFind($state,$emailId):null;
 if($emailRow&&$emailRow['kind']!=='paid')$emailRow=null;
 $csrf=$ready?tmiPreviewH((string)($_SESSION['csrf']??'')):'';
+if($authed&&$ready&&$step==='drive-picker'&&$view==='book'){
+ header("Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://apis.google.com https://www.googleapis.com; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+}
 if($authed&&$ready&&$step==='payment'){
  header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.paypal.com https://*.sandbox.paypal.com https://www.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; form-action 'self' https://*.sandbox.paypal.com; frame-ancestors 'none'; base-uri 'none'");
 }
@@ -978,6 +991,8 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="paypal_live_check">Comprobar conexión PayPal Live</button></form>
 <form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_selftest">Validar reglas de pagos reales</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_ledger_test">Validar registro y conciliación</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="paypal_live_transport_test">Validar transporte de pagos reales</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_availability_test">Validar disponibilidad y retenciones</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_notifications_test">Validar confirmaciones y recordatorios</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_flow_test">Validar flujo integral simulado</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_operations_test">Validar operaciones y recuperación</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_calendar_test">Validar calendario y Meet Live</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_calendar_diagnose">Comprobar acceso al calendario principal</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_mail_queue_test">Validar cola de correos de producción</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_appointment_test">Validar cancelaciones e inasistencias</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_reschedule_test">Validar reprogramación simulada</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_refund_test">Validar conciliación de devoluciones</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_security_test">Validar seguridad de sesión</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="public_hold_test">Validar retención pública simulada</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="live_form_test">Validar formulario definitivo</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_checkout_test">Validar conexión formulario y pago</button></form><form method="post" action="?step=paypal-live"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="live_return_test">Validar retorno y confirmación de PayPal</button></form><p><a class="secondary nextlink" href="?step=live-receipt">Ver pantalla de confirmación de prueba</a></p><h3>Tarifas definitivas</h3><?php foreach(SERVICES as $k=>$v):?><p><?=tmiPreviewH($v[0])?> · <?=$v[1]?> min · <?=number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.')?> €</p><?php endforeach;?>
 <p class="fine">La publicación exige completar el flujo de producción, la protección de datos, la conciliación de pagos y las pruebas de confirmaciones y recordatorios. Calendly continúa activo.</p></section>
+<?php elseif($view==='book'&&$step==='drive-picker'):?>
+<?php tmiPickerRender($csrf); ?>
 <?php elseif($view==='book'&&$step==='drive'):?>
 <?php tmiDriveAdminRender($csrf); ?>
 <?php elseif($view==='book'&&$step==='expedientes'):?>
