@@ -234,6 +234,14 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if(in_array($action,['report_pdf_download','report_pdf_visual_approve'],true)){
+            $step='expedientes';
+            $approve=$action==='report_pdf_visual_approve';
+            $bytes=tmiReportPdfReviewedAction(tmiPreviewInput('id'),tmiPreviewInput('review_hash'),tmiPreviewInput('pdf_hash'),$approve,tmiPreviewInput('visual_checked')==='1');
+            if(!$approve)tmiReportPdfSendPrivate($bytes);
+            $_SESSION['flash']='PDF revisado y aprobado. Envío real bloqueado.';
+            tmiPreviewRedirect('','','book','expedientes');
+        }
         if($action==='report_pdf_export'){
             $step='expedientes';
             tmiReportPdfExportApproved(tmiPreviewInput('id'),tmiPreviewInput('review_hash'));
