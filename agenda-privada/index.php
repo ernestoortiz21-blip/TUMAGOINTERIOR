@@ -9,6 +9,10 @@ header('X-Robots-Tag: noindex, nofollow, noarchive');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+// OAuth form POST redirects to Google; browsers may apply form-action to redirects.
+if(($_GET['step']??null)==='drive'){
+ header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'");
+}
 const PREVIEW_URL='/agenda-privada/';
 const TMI_DEMO_CONTACTS=['demo1'=>['Consultante de prueba 1','consultante1@example.invalid','000 000 001'],'demo2'=>['Consultante de prueba 2','consultante2@example.invalid','000 000 002']];
 define('TMI_AGENDA_INTERNAL',true);
