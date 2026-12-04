@@ -1,0 +1,53 @@
+name: Private management checks
+on:
+  push:
+    paths:
+      - 'gestion/**'
+      - 'agenda-privada/**'
+      - '.github/workflows/gestion-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax and private access smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l gestion/index.php
+          private="$(dirname "$PWD")/.tmi-reservas"
+          mkdir -m 700 "$private"
+          key="$(openssl rand -hex 32)"
+          printf '{"environment":"sandbox","sandbox_test_key":"%s"}' "$key" > "$private/config.json"
+          chmod 600 "$private/config.json"
+          php -r '$t=time()+86400; echo json_encode([["id"=>str_repeat("a",24),"environment"=>"live","checkout_channel"=>"commercial","service"=>"tarot","price_cents"=>3000,"start"=>$t,"end"=>$t+5400,"status"=>"paid","order"=>"ORDER12345","capture"=>"CAPTURE1234","consultant"=>["name"=>"FIXTURE-PRIVATE-NAME","email"=>"fixture@example.invalid"]]]);' > "$private/calendar-live.json"
+          chmod 600 "$private/calendar-live.json"
+          php -S localhost:8124 -t . > /tmp/gestion-http.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          base=http://localhost:8124/gestion/index.php
+          for i in {1..15}; do
+            if curl -fsS -c /tmp/gestion.cookies "$base" -o /tmp/gestion.html; then break; fi
+            sleep 1
+          done
+          grep -q 'Tu espacio privado' /tmp/gestion.html
+          ! grep -q 'FIXTURE-PRIVATE-NAME' /tmp/gestion.html
+          csrf=$(sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' /tmp/gestion.html | head -1)
+          test "${#csrf}" = 64
+          curl -fsS -b /tmp/gestion.cookies -c /tmp/gestion.cookies --data-urlencode "csrf=$csrf" --data-urlencode "action=login" --data-urlencode "key=$key" "$base" -o /dev/null
+          curl -fsS -b /tmp/gestion.cookies "$base" -o /tmp/gestion-private.html
+          grep -q 'FIXTURE-PRIVATE-NAME' /tmp/gestion-private.html
+          grep -q '30,00' /tmp/gestion-private.html
+          for page in agenda consultantes expedientes pagos seguimiento estadisticas; do
+            curl -fsS -b /tmp/gestion.cookies "$base?p=$page" -o /tmp/gestion-page.html
+            grep -q 'Gestión privada' /tmp/gestion-page.html
+          done
+          curl -fsS -b /tmp/gestion.cookies "$base?id=aaaaaaaaaaaaaaaaaaaaaaaa" -o /tmp/gestion-detail.html
+          grep -q 'fixture@example.invalid' /tmp/gestion-detail.html
+          curl -fsS "$base?id=aaaaaaaaaaaaaaaaaaaaaaaa" -o /tmp/gestion-anon.html
+          ! grep -q 'fixture@example.invalid' /tmp/gestion-anon.html
+          echo "Private dashboard checks passed."
