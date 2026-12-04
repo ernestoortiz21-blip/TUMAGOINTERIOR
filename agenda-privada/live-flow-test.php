@@ -36,6 +36,11 @@ function tmiLiveFlowSelfTest():int{
         $check($draft['recipient']==='consultante@example.invalid'&&str_contains($draft['html'],'48 horas')&&str_contains($draft['html'],$paid['meet']));
         $check(!tmiLiveSlotFree($rows,[],$start,$end,$now+1201));
     }
-    $reject(fn()=>tmiLiveTransportPermit(['environment'=>'live','payments_enabled'=>true]));
+    // A real pilot may have defined the legacy transport gate even when payments are disabled.
+    // Always verify the configuration kill switch and the separate public release lock.
+    $reject(fn()=>tmiLiveTransportPermit(['environment'=>'live','payments_enabled'=>false]));
+    $check(!tmiPublicReleaseAllowed(['public_enabled'=>true]));
+    if(!defined('TMI_LIVE_RELEASE_APPROVED')||TMI_LIVE_RELEASE_APPROVED!==true)
+        $reject(fn()=>tmiLiveTransportPermit(['environment'=>'live','payments_enabled'=>true]));
     return $n;
 }
