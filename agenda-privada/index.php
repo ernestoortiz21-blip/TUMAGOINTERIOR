@@ -744,7 +744,9 @@ $emailRow=$authed&&$storageOK&&$step==='email'&&preg_match('/^[a-f0-9]{24}$/D',$
 if($emailRow&&$emailRow['kind']!=='paid')$emailRow=null;
 $csrf=$ready?tmiPreviewH((string)($_SESSION['csrf']??'')):'';
 if($authed&&$ready&&$step==='drive-picker'&&$view==='book'){
- header("Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://apis.google.com https://www.googleapis.com; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+ // A website-restricted Picker API key requires the HTTPS origin as referrer.
+ header('Referrer-Policy: strict-origin-when-cross-origin');
+ header("Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.gstatic.com; connect-src 'self' https://apis.google.com https://www.googleapis.com https://picker.googleapis.com; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com https://picker.googleapis.com https://*.googleusercontent.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 }
 if($authed&&$ready&&$step==='payment'){
  header("Content-Security-Policy: default-src 'self'; script-src 'self' https://www.paypal.com https://*.sandbox.paypal.com https://www.paypalobjects.com; style-src 'self' 'unsafe-inline' https://*.paypal.com https://*.paypalobjects.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; connect-src 'self' https://*.paypal.com https://*.paypalobjects.com; frame-src https://*.paypal.com https://*.paypalobjects.com; form-action 'self' https://*.sandbox.paypal.com; frame-ancestors 'none'; base-uri 'none'");
