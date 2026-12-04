@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Production availability primitives, not exposed to customers until release.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiLiveLedgerStore')){http_response_code(404);exit;}
 function tmiLiveBlocks(array $r,int $now):bool{
+    if($r['status']==='paid'&&($r['appointment_status']??null)==='cancelled'&&($r['calendar_status']??null)==='cancelled_verified'&&!isset($r['cancellation_in_progress']))return false;
     if(in_array($r['status'],['paid','capture_pending'],true))return true;
     if($r['status']==='cancelled')return false;
     return !is_int($r['expires']??null)||$r['expires']>$now;
