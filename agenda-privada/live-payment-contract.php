@@ -5,14 +5,14 @@ if(!defined('DIR_PRIVATE')||!defined('TMI_SERVICE_PRICES_CENTS')){http_response_
 function tmiLiveExpectedAmount(array $reservation):string{
     $service=$reservation['service']??null;
     $cents=$reservation['price_cents']??null;
-    if(($reservation['environment']??null)!=='live'||!is_string($service)||!isset(TMI_SERVICE_PRICES_CENTS[$service])||!is_int($cents)||$cents!==TMI_SERVICE_PRICES_CENTS[$service])throw new DomainException('Tarifa o entorno incorrectos.');
+    if(($reservation['environment']??null)!=='live'||!is_string($service)||!isset(TMI_SERVICE_PRICES_CENTS[$service])||!is_int($cents)||(($reservation['pilot_one_euro']??false)===true?($service!=='tarot'||$cents!==100):$cents!==TMI_SERVICE_PRICES_CENTS[$service]))throw new DomainException('Tarifa o entorno incorrectos.');
     return intdiv($cents,100).'.'.str_pad((string)($cents%100),2,'0',STR_PAD_LEFT);
 }
 function tmiLiveOrderPayload(array $reservation):array{
     $id=$reservation['id']??null;
     if(!is_string($id)||!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia incorrecta.');
     $amount=tmiLiveExpectedAmount($reservation);
-    return ['intent'=>'CAPTURE','purchase_units'=>[['reference_id'=>$id,'description'=>SERVICES[$reservation['service']][0],'amount'=>['currency_code'=>'EUR','value'=>$amount]]]];
+    return ['intent'=>'CAPTURE','purchase_units'=>[['reference_id'=>$id,'description'=>(($reservation['pilot_one_euro']??false)===true?'Prueba privada de reserva':SERVICES[$reservation['service']][0]),'amount'=>['currency_code'=>'EUR','value'=>$amount]]]];
 }
 function tmiLiveOrderUnit(array $order,array $reservation):array{
     $expected=tmiLiveOrderPayload($reservation);
@@ -51,5 +51,9 @@ function tmiLiveContractSelfTest():int{
         $bad=$o;$bad['purchase_units'][0]['reference_id']=str_repeat('b',24);$reject(fn()=>tmiLiveVerifiedCapture($bad,$r,'MERCHANT123'));
         $reject(fn()=>tmiLiveVerifiedCapture($o,$r,'OTHER12345'));
     }
+    $pilot=['id'=>str_repeat('c',24),'environment'=>'live','service'=>'tarot','price_cents'=>100,'pilot_one_euro'=>true];
+    if(tmiLiveExpectedAmount($pilot)!=='1.00')throw new RuntimeException('Pilot amount');$count++;
+    $bad=$pilot;$bad['service']='registros';$reject(fn()=>tmiLiveExpectedAmount($bad));
+    $bad=$pilot;$bad['price_cents']=3000;$reject(fn()=>tmiLiveExpectedAmount($bad));
     return $count;
 }
