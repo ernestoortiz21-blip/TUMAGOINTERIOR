@@ -11,7 +11,7 @@ function tmiReportQueueConfig():bool{
  return is_string($raw)&&strlen($raw)<=4096&&(json_decode($raw,true,8,JSON_THROW_ON_ERROR)['enabled']??false)===true;
 }
 function tmiReportQueueEligible(array $r):bool{
- return tmiReportReviewEligible($r)&&($r['report_review']['state']??null)==='pdf_ready'&&($r['report_review']['delivery']['state']??null)==='prepared_blocked';
+ return tmiConsentAllows($r,['delivery'])&&tmiReportReviewEligible($r)&&($r['report_review']['state']??null)==='pdf_ready'&&($r['report_review']['delivery']['state']??null)==='prepared_blocked';
 }
 function tmiReportQueueRevision(array $r,string $token):string{
  $id=tmiDriveId($r['drive_job']['documents']['03']??'');
@@ -54,7 +54,7 @@ function tmiReportQueueRun():array{
  });
 }
 function tmiReportQueueSelfTest():int{
- $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1],'preparation_authorization'=>['reference'=>str_repeat('a',24),'preparation'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'],'report_review'=>['state'=>'pdf_ready','delivery'=>['state'=>'prepared_blocked']]];
+ $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1],'preparation_authorization'=>['reference'=>str_repeat('a',24),'preparation'=>true,'transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true,'delivery'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'],'report_review'=>['state'=>'pdf_ready','delivery'=>['state'=>'prepared_blocked']]];
  $n=0;$ok=function(bool $v)use(&$n){if(!$v)throw new LogicException('Queue test');$n++;};
  $ok(tmiReportQueueConfig()===false);$ok(tmiReportQueueRun()===['status'=>'blocked']);$ok(tmiReportQueueEligible($r));
  foreach(['attempted','uncertain','smtp_accepted'] as $s){$bad=$r;$bad['report_review']['delivery']['state']=$s;$ok(!tmiReportQueueEligible($bad));}
