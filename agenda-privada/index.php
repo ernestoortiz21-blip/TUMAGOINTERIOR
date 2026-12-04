@@ -245,6 +245,12 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if($action==='consent_bridge_publish'){
+            $step='expedientes';
+            tmiConsentBridgePublish(tmiPreviewInput('id'),tmiPreviewInput('verified')==='1');
+            $_SESSION['flash']='Ficha temporal publicada en Drive. Confirma la autorizacion vigente en ChatGPT antes de iniciar el trabajo.';
+            tmiPreviewRedirect('','','book','expedientes');
+        }
         if($action==='meet_evidence_save'){
             $step='expedientes';$permissions=[];
             foreach(['preparation','transcription','ai_processing','sensitive_data','delivery'] as $k)$permissions[$k]=tmiPreviewInput($k)==='1';
