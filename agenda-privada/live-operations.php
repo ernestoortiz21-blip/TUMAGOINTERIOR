@@ -52,6 +52,16 @@ function tmiLiveCreateOperation(string $id):array{
         return tmiLiveOrderResult($rows,$id,$response,time());
     });
 }
+function tmiLiveMarkRejected(array &$rows,string $id,array $order,string $merchant,int $now,string $source):void{
+    foreach($rows as &$r)if($r['id']===$id){
+        if($r['status']!=='capture_pending'||isset($r['capture']))throw new DomainException('Estado no apto para cierre de rechazo.');
+        $u=tmiLiveOrderUnit($order,$r);
+        if($merchant===''||($u['payee']['merchant_id']??null)!==$merchant||!in_array($order['status']??null,['APPROVED','CREATED','PAYER_ACTION_REQUIRED','VOIDED'],true)||!empty($u['payments']['captures'])||!empty($u['payments']['authorizations']))throw new DomainException('Resultado no concluyente. Se mantiene la revisión.');
+        $r['status']='cancelled';$r['closed_at']=$now;$r['closure_reason']='pilot_payer_rejected';$r['closure_paypal_status']=$order['status'];$r['rejection_source']=$source;
+        return;
+    }
+    throw new DomainException('Reserva no encontrada.');
+}
 function tmiLiveCaptureOperation(string $id):string{
     $cfg=tmiLiveTransportConfig();tmiLiveTransportPermit($cfg);
     $merchant=$cfg['merchant_id']??'';
@@ -65,7 +75,13 @@ function tmiLiveCaptureOperation(string $id):string{
         $busy=tmiLiveRequireGoogleBusy($fresh['start'],$fresh['end']);
         return tmiLiveClaimCapture($rows,$id,$approved,$merchant,time(),$busy);
     });
-    $response=tmiLiveTransportPost($claimed,'capture');
+    try{$response=tmiLiveTransportPost($claimed,'capture');}
+    catch(TmiLivePayerCannotPay $e){
+        $fresh=tmiLiveTransportGet($claimed['order']);
+        if(($fresh['status']??null)==='COMPLETED')return tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFinalize($rows,$id,$fresh,$merchant,time()));
+        tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveMarkRejected($rows,$id,$fresh,$merchant,time(),'paypal_422'));
+        throw new DomainException('Pago rechazado por PayPal. No se confirmó la cita. Selecciona otro medio en una nueva reserva.');
+    }
     return tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFinalize($rows,$id,$response,$merchant,time()));
 }
 // Read-only recovery of previously initiated captures, never a new capture.
