@@ -16,6 +16,7 @@ const TMI_DEMO_CONTACTS=['demo1'=>['Consultante de prueba 1','consultante1@examp
 const SERVICES=['tarot'=>['Tarot evolutivo',90], 'registros'=>['Registros akáshicos',90], 'umbral'=>['El Umbral de un Nuevo Ciclo',60]];
 const TMI_SERVICE_PRICES_CENTS=['tarot'=>3000,'registros'=>6500,'umbral'=>6000];
 require_once __DIR__.'/security.php';
+require_once __DIR__.'/release-policy.php';
 require_once __DIR__.'/sandbox-payment.php';
 require_once __DIR__.'/hosted-payment-links.php';
 require_once __DIR__.'/live-payment-contract.php';
@@ -402,7 +403,12 @@ try{
                 'Flujo simulado'=>fn()=>tmiLiveFlowSelfTest(),
                 'Notificaciones'=>fn()=>tmiLiveNotificationSelfTest(),
                 'Retorno'=>fn()=>tmiLiveReturnSelfTest(),
-                'Registro'=>fn()=>tmiLiveLedgerStore(fn(array &$rows)=>count($rows))
+                'Registro'=>fn()=>tmiLiveLedgerStore(fn(array &$rows)=>count($rows)),
+                'Reprogramación simulada'=>fn()=>tmiLiveRescheduleSelfTest(),
+                'Cancelación simulada'=>fn()=>tmiLiveCancelPilotTest(),
+                'Conciliación de devoluciones'=>fn()=>tmiLiveRefundSelfTest(),
+                'Seguridad de sesión'=>fn()=>tmiAdminSecuritySelfTest(),
+                'Bloqueo de publicación'=>fn()=>tmiReleasePolicySelfTest()
             ];
             foreach($probes as $label=>$probe){try{$probe();$out[$label]=true;}catch(Throwable $e){$out[$label]=false;}}
             $_SESSION['release_preflight_result']=['at'=>time(),'checks'=>$out];
@@ -771,7 +777,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.33</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.34</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -822,7 +828,9 @@ try{tmiLiveLedgerStore(fn(array &$rows)=>count($rows));$checks['Registro privado
 try{$legal=tmiLiveLegalConfig();$checks['Archivo legal completo y privado']=true;$checks['Fiscalidad determinada']=in_array($legal['tax_status'],['included','exempt'],true);$checks['Aprobación documental registrada']=$legal['approved']===true;unset($legal);}catch(Throwable $e){$checks['Archivo legal completo y privado']=false;}
 $checks['Condiciones legales aprobadas para producción']=defined('TMI_LIVE_LEGAL_VERSION');
 $checks['Piloto privado autorizado']=defined('TMI_LIVE_RELEASE_APPROVED')&&TMI_LIVE_RELEASE_APPROVED===true;
-$checks['Publicación pública autorizada']=false;
+try{$policy=tmiReleasePolicyConfig();}catch(Throwable $e){$policy=[];}
+$checks=array_merge($checks,tmiReleasePolicyChecks($policy));
+$checks['Publicación pública autorizada']=tmiPublicReleaseAllowed($policy);
 $checks['Nuevos cobros del piloto bloqueados']=!defined('TMI_NEW_PILOT_ALLOWED');
 foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?>
 <form method="post" action="?step=release-check"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="release_preflight">Ejecutar comprobación integral sin cobros</button></form>
