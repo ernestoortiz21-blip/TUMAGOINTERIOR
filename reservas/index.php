@@ -12,6 +12,11 @@ require_once __DIR__.'/../agenda-privada/booking-core.php';
 require_once __DIR__.'/../agenda-privada/live-form.php';
 require_once __DIR__.'/../agenda-privada/live-countries.php';
 $step=is_string($_GET['step']??null)?$_GET['step']:'';
+if(in_array($step,['preview-form','preview-payment','preview-receipt'],true)){
+    require_once __DIR__.'/preview.php';
+    tmiBookingVisualPreview($step,$method);
+}
+
 if(in_array($step,['checkout','payment','return'],true)){
     require_once __DIR__.'/commercial-controller.php';
     tmiPublicCommercialRoute($step,$method);
@@ -73,7 +78,7 @@ if($method==='POST'){
     }catch(DomainException $e){$demoError=$e->getMessage();}
 }
 ?>
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#ffffff"><title>Reserva tu encuentro | Tu Mago Interior</title><link rel="stylesheet" href="/reservas/agenda.css?v=8"><script src="/reservas/demo-form.js?v=1" defer></script><script src="/reservas/timezone.js?v=3" defer></script><script src="/reservas/demo-payment.js?v=1" defer></script></head>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#ffffff"><title>Reserva tu encuentro | Tu Mago Interior</title><link rel="stylesheet" href="/reservas/agenda.css?v=10"><script src="/reservas/demo-form.js?v=1" defer></script><script src="/reservas/timezone.js?v=3" defer></script><script src="/reservas/demo-payment.js?v=1" defer></script></head>
 <body><a class="skip" href="#principal">Saltar al contenido</a><header><div class="wrap bar"><a class="brand" href="/"><img src="/assets/umbral-emblema.webp" width="48" height="48" alt=""><span>TU MAGO INTERIOR<small>REFLEXIÓN Y AUTOCONOCIMIENTO</small></span></a><a href="/">Volver a la web</a></div></header>
 <main id="principal" class="wrap"><section class="intro<?=$service!==''?' compact-intro':''?>"><p class="eyebrow">01 / ELIGE TU ENCUENTRO</p><h1>Un espacio para<br><em>volver a ti.</em></h1><p>Selecciona la sesión que mejor encaje contigo. Todos los encuentros se realizan de forma individual y online.</p></section>
 <?php if(!$commercial):?><div class="status" role="status"><strong>Próximamente: nuestra nueva agenda.</strong><p>La contratación directa todavía no está habilitada. Puedes reservar ahora mediante el calendario habitual.</p><a class="button" href="/#reservar">Ir al calendario actual</a></div><?php endif;?>
@@ -87,7 +92,7 @@ if($method==='POST'){
 <div class="zone-auto" id="booking-zone" data-zone="<?=$h($zone)?>"><?=$icon('globe')?><span>Zona horaria: <strong><?=$h($zones[$zone])?></strong></span></div><select id="booking-zone-supported" hidden aria-hidden="true" tabindex="-1" disabled><?php foreach($zones as $z=>$label):?><option value="<?=$h($z)?>"><?=$h($label)?></option><?php endforeach;?></select></div>
 <div class="time-pane"><h3><?=$icon('clock')?> Horarios</h3><p class="chosen-date"><?=$h($days[$date]->format('d/m/Y'))?> · <?=$h($zones[$zone])?></p><?php if($availabilityFailed):?><p role="alert">No se pudo consultar la disponibilidad. Inténtalo más tarde.</p><?php elseif(!$slots):?><p>No hay horarios disponibles para esta fecha.</p><?php endif;?>
 <div class="time-list"><?php foreach($slots as $key=>$d):?><a class="choice<?=((string)$key===$selected)?' active':''?>" href="<?=$h($url(['service'=>$service,'date'=>$date,'zone'=>$zone,'month'=>$days[$date]->format('Y-m'),'slot'=>(string)$key]))?>#horario"><span class="slot-hour"><?=$h($d->setTimezone(new DateTimeZone($zone))->format('h:i A'))?></span><small class="slot-zone"><?=$h($zones[$zone])?><?php if($d->setTimezone(new DateTimeZone($zone))->format('Y-m-d')!==$date):?> · <?=$h($d->setTimezone(new DateTimeZone($zone))->format('d/m'))?><?php endif;?></small></a><?php endforeach;?></div>
-<?php if($selected!==''):?><div id="horario"><a class="button continue-button" href="<?=$h($url(($commercial?['step'=>'checkout']:[])+['service'=>$service,'date'=>$date,'zone'=>$zone,'slot'=>$selected]))?>#resumen">Continuar →</a></div><?php endif;?></div></div>
+<?php if($selected!==''):?><div id="horario"><a class="button continue-button" href="<?=$h($url(['step'=>$commercial?'checkout':'preview-form']+['service'=>$service,'date'=>$date,'zone'=>$zone,'slot'=>$selected]))?>#resumen">Continuar →</a></div><?php endif;?></div></div>
 <?php if(!$commercial&&$selected!==''):$d=$slots[$selected];?><section class="status recap" id="resumen"><p class="eyebrow">03 / RESUMEN DE DEMOSTRACIÓN</p><h2><?=$h($local($d))?></h2><p>Hasta <?=$h($local($d->modify('+'.$duration.' minutes')))?> · <?=$h($zones[$zone])?></p><p>Madrid: <?=$h($d->format('d/m/Y H:i'))?></p><p>Importe previsto: <?=$h($services[$service][2])?> €</p><div class="demo-fields" aria-label="Ensayo de formulario"><h3>04 / Datos del consultante</h3><p>Ensayo con ficha ficticia fija. No introduzcas datos personales. Solo puedes cambiar el país y las opciones de prueba.</p>
 <?php if($demoError!==''):?><p role="alert"><?=$h($demoError)?></p><?php endif;?>
 <?php if($demoResult):?><div class="status" role="status"><strong>Formulario de prueba validado</strong><p>Tarifa y duración comprobadas por el servidor. No se ha reservado, guardado información ni iniciado un pago.</p></div><?php endif;?>
