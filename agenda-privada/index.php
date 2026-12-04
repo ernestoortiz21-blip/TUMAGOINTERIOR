@@ -9,12 +9,10 @@ header('X-Robots-Tag: noindex, nofollow, noarchive');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-const DIR_PRIVATE=__DIR__.'/../../.tmi-reservas';
 const PREVIEW_URL='/agenda-privada/';
-const TMI_ZONES=['Europe/Madrid'=>'España peninsular','Atlantic/Canary'=>'Islas Canarias','America/Bogota'=>'Colombia','America/Lima'=>'Perú','America/Mexico_City'=>'México (Ciudad de México)','America/Santiago'=>'Chile (Santiago)','America/Argentina/Buenos_Aires'=>'Argentina','America/Caracas'=>'Venezuela','America/Guayaquil'=>'Ecuador continental','America/New_York'=>'Estados Unidos (Este)','America/Los_Angeles'=>'Estados Unidos (Pacífico)','UTC'=>'UTC'];
 const TMI_DEMO_CONTACTS=['demo1'=>['Consultante de prueba 1','consultante1@example.invalid','000 000 001'],'demo2'=>['Consultante de prueba 2','consultante2@example.invalid','000 000 002']];
-const SERVICES=['tarot'=>['Tarot evolutivo',90], 'registros'=>['Registros akáshicos',90], 'umbral'=>['El Umbral de un Nuevo Ciclo',60]];
-const TMI_SERVICE_PRICES_CENTS=['tarot'=>3000,'registros'=>6500,'umbral'=>6000];
+define('TMI_AGENDA_INTERNAL',true);
+require_once __DIR__.'/booking-core.php';
 require_once __DIR__.'/security.php';
 require_once __DIR__.'/release-policy.php';
 require_once __DIR__.'/sandbox-payment.php';
@@ -46,12 +44,6 @@ function tmiPreviewRedirect(string $date='',string $service='',string $view='boo
     if($view==='admin')$params['view']='admin';
     if($step!=='')$params['step']=$step;
     header('Location: '.PREVIEW_URL.($params?'?'.http_build_query($params):''),true,303);exit;
-}
-function tmiPreviewLocal(int $stamp,string $zone,string $format='H:i'):string{
-    return (new DateTimeImmutable('@'.$stamp))->setTimezone(new DateTimeZone($zone))->format($format);
-}
-function tmiPreviewPrivateMode(string $file,int $mode):bool{
-    $p=@fileperms($file);return $p!==false && ($p&0777)===$mode && !is_link($file);
 }
 // Private legal configuration. Reading it never authorizes payment.
 function tmiLiveLegalConfig():array{
@@ -112,24 +104,6 @@ function tmiPreviewKey():string{
     $k=$c['sandbox_test_key']??null;
     if(($c['environment']??null)!=='sandbox'||!is_string($k)||!preg_match('/^[a-f0-9]{64}$/D',$k))throw new RuntimeException('Config');
     return $k;
-}
-function tmiPreviewValidDate(string $d):bool{
-    if(!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D',$d))return false;
-    $v=DateTimeImmutable::createFromFormat('!Y-m-d',$d);
-    return $v!==false&&$v->format('Y-m-d')===$d&&$d>=date('Y-m-d',strtotime('+1 day'))&&$d<=date('Y-m-d',strtotime('+30 days'));
-}
-function tmiPreviewIntervals(string $d):array{
-    $w=(int)(new DateTimeImmutable($d))->format('N');
-    return $w===7?[]:($w===6?[['10:00','12:00']]:[['10:00','12:00'],['14:00','16:00'],['18:00','20:00']]);
-}
-function tmiPreviewSlots(string $d,int $duration):array{
-    if(!tmiPreviewValidDate($d))return [];
-    $out=[];
-    foreach(tmiPreviewIntervals($d) as [$from,$to]){
-        $a=strtotime("$d $from");$b=strtotime("$d $to");
-        for($t=$a;$t+$duration*60<=$b;$t+=1800)$out[]=['start'=>$t,'end'=>$t+$duration*60];
-    }
-    return $out;
 }
 function tmiPreviewOverlaps(array $state,int $a,int $b):bool{
     foreach($state as $r)if(!tmiPayExpired($r)&&$r['start']<$b&&$r['end']>$a)return true;
@@ -777,7 +751,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.35</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.36</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=commercial-preview">Agenda comercial</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Agenda privada.</strong> <?php if(in_array($step,['live-form','live-method','live-return','live-admin','payment-links','paypal-live','release-check'],true)):?>Área Live: los pagos autorizados pueden ser reales. No utilices datos de prueba bancarios.<?php else:?>Pruebas Sandbox: sin dinero real; los eventos de prueba y correos pueden generarse.<?php endif;?> Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
