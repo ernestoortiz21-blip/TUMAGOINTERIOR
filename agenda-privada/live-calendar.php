@@ -27,7 +27,7 @@ function tmiLiveCalendarDiagnose():void{
 function tmiLiveCalendarSync(string $id):array{
     tmiLiveTransportPermit(tmiLiveTransportConfig());
     return tmiLiveLedgerStore(function(array &$rows)use($id){
-        $r=tmiLiveFind($rows,$id);if(($r['appointment_status']??'scheduled')!=='scheduled'||isset($r['cancellation_in_progress']))throw new DomainException('Cita no sincronizable.');$body=tmiLiveCalendarBody($r);
+        $r=tmiLiveFind($rows,$id);if(($r['appointment_status']??'scheduled')!=='scheduled'||(isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress'])))throw new DomainException('Cita no sincronizable.');$body=tmiLiveCalendarBody($r);
         if($r['start']<=time())throw new DomainException('Cita pasada; revisión manual.');
         $token=tmiLiveCalendarAccess();
         $path='/calendars/primary/events/'.$body['id'];
