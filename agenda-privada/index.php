@@ -62,6 +62,7 @@ require_once __DIR__.'/report-pdf.php';
 require_once __DIR__.'/report-delivery.php';
 require_once __DIR__.'/report-transport.php';
 require_once __DIR__.'/report-queue.php';
+require_once __DIR__.'/consent-admin.php';
 function tmiPreviewH(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function tmiPreviewInput(string $k):string{return is_string($_POST[$k]??null)?$_POST[$k]:'';}
 function tmiPreviewQuery(string $k):string{return is_string($_GET[$k]??null)?$_GET[$k]:'';}
@@ -241,6 +242,13 @@ try{
             session_regenerate_id(true);$_SESSION['auth']=true;$_SESSION['auth_at']=time();$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));tmiPreviewRedirect();
         }
         if(!$authed)throw new DomainException('Acceso privado requerido.');
+        if(in_array($action,['consent_record','consent_withdraw'],true)){
+            $step='expedientes';$permissions=[];
+            foreach(['preparation','transcription','ai_processing','sensitive_data','delivery'] as $k)$permissions[$k]=tmiPreviewInput($k)==='1';
+            tmiConsentAdminSave(tmiPreviewInput('id'),$permissions,tmiPreviewInput('evidence_ref'),tmiPreviewInput('verified')==='1',$action==='consent_withdraw');
+            $_SESSION['flash']='Consentimiento registrado. Envíos bloqueados.';
+            tmiPreviewRedirect('','','book','expedientes');
+        }
         if($action==='report_delivery_prepare'){
             $step='expedientes';
             tmiReportDeliveryPrepare(tmiPreviewInput('id'),tmiPreviewInput('review_hash'),tmiPreviewInput('pdf_hash'),tmiPreviewInput('recipient'),tmiPreviewInput('delivery_consent_ref'),tmiPreviewInput('delivery_confirmed')==='1');
@@ -1052,7 +1060,7 @@ usort($liveRows,fn(array $a,array $b)=>$b['start']<=>$a['start']);
 <?php elseif($view==='book'&&$step==='drive'):?>
 <?php tmiDriveAdminRender($csrf); ?>
 <?php elseif($view==='book'&&$step==='expedientes'):?>
-<?php if(tmiPreviewQuery('review')!=='')tmiReviewAdminRender(tmiPreviewQuery('review'),$csrf);else tmiConsultantDashboardRender(); ?>
+<?php if(tmiPreviewQuery('consent')!=='')tmiConsentAdminRender(tmiPreviewQuery('consent'),$csrf);elseif(tmiPreviewQuery('review')!=='')tmiReviewAdminRender(tmiPreviewQuery('review'),$csrf);else tmiConsultantDashboardRender(); ?>
 <?php elseif($view==='book'&&$step==='consultantes'):?>
 <section class="admin"><h2>Ficha del consultante · Vista previa 9.1</h2><div class="notice"><strong>Entorno privado de pruebas</strong><p>Utiliza exclusivamente datos ficticios. Esta pantalla prepara una ficha ficticia en la sesión. Al elegir horario se vincula a la reserva Sandbox y se guarda en el almacenamiento privado de pruebas. No introduzcas datos reales. La política de privacidad definitiva debe aprobarse antes de publicar.</p></div>
 <form method="post" action="?step=consultantes"><input type="hidden" name="csrf" value="<?=$csrf?>">
