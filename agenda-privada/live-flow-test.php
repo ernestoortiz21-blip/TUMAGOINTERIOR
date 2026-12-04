@@ -31,6 +31,7 @@ function tmiLiveFlowSelfTest():int{
         $paid['meet']='https://meet.google.com/abc-defg-hij';
         $jobs=tmiLiveNotificationPlan($paid,$now);
         $check($jobs['24h']['due']===$start-86400&&$jobs['1h']['due']===$start-3600);
+        $paid['contract_snapshot']='Condiciones simuladas para pruebas.';$paid['contract_hash']=hash('sha256',$paid['contract_snapshot']);
         $draft=tmiLiveNotificationDraft($paid,'confirm');
         $check($draft['recipient']==='consultante@example.invalid'&&str_contains($draft['html'],'48 horas')&&str_contains($draft['html'],$paid['meet']));
         $check(!tmiLiveSlotFree($rows,[],$start,$end,$now+1201));
