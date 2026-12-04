@@ -4,8 +4,8 @@ header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
-// Only the read-only calendar can be embedded, never checkout or payment.
-$embedded=($_GET['embed']??null)==='1'&&($_GET['step']??'')===''&&($_SERVER['REQUEST_METHOD']??'GET')==='GET';
+// Only explicitly selected public booking steps may be framed by our own origin.
+$embedded=($_GET['embed']??null)==='1'&&in_array($_GET['step']??'',['','checkout','payment','return'],true)&&in_array($_SERVER['REQUEST_METHOD']??'GET',['GET','POST'],true);
 header("Content-Security-Policy: default-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors ".($embedded?"'self'":"'none'")."; base-uri 'none'");
 if($embedded)header('X-Frame-Options: SAMEORIGIN');
 $method=$_SERVER['REQUEST_METHOD']??'GET';if(!in_array($method,['GET','POST'],true)){http_response_code(405);header('Allow: GET, POST');exit;}
@@ -56,7 +56,7 @@ if($commercial){
     if($service!=='')try{foreach(tmiPublicAvailableSlots($service,$date) as $sl)$slots[(string)$sl['start']]=(new DateTimeImmutable('@'.$sl['start']))->setTimezone($madrid);}catch(Throwable $e){$availabilityFailed=true;}
 }else if($service!=='')foreach(tmiPreviewSlots($date,$duration) as $sl)$slots[(string)$sl['start']]=(new DateTimeImmutable('@'.$sl['start']))->setTimezone($madrid);
 $selected=is_string($_GET['slot']??null)&&isset($slots[$_GET['slot']])?$_GET['slot']:'';
-$url=fn(array $p)=>'/reservas/?'.http_build_query($p+($embedded&&!isset($p['step'])?['embed'=>'1']:[]));
+$url=fn(array $p)=>'/reservas/?'.http_build_query($p+($embedded&&(!isset($p['step'])||in_array($p['step'],['checkout','payment','return'],true))?['embed'=>'1']:[]));
 $local=fn(DateTimeImmutable $d)=>$d->setTimezone(new DateTimeZone($zone))->format('d/m/Y h:i A');
 $icon=static function(string $name):string{
     $paths=['clock'=>'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>','video'=>'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>','globe'=>'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>','calendar'=>'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>'];
@@ -102,7 +102,7 @@ if($method==='POST'){
 <div class="zone-auto" id="booking-zone" data-zone="<?=$h($zone)?>"><?=$icon('globe')?><span>Zona horaria: <strong><?=$h($zones[$zone])?></strong></span></div><select id="booking-zone-supported" hidden aria-hidden="true" tabindex="-1" disabled><?php foreach($zones as $z=>$label):?><option value="<?=$h($z)?>"><?=$h($label)?></option><?php endforeach;?></select></div>
 <div class="time-pane"><h3><?=$icon('clock')?> Horarios</h3><p class="chosen-date"><?=$h($days[$date]->format('d/m/Y'))?> · <?=$h($zones[$zone])?></p><?php if($availabilityFailed):?><p role="alert">No se pudo consultar la disponibilidad. Inténtalo más tarde.</p><?php elseif(!$slots):?><p>No hay horarios disponibles para esta fecha.</p><?php endif;?>
 <div class="time-list"><?php foreach($slots as $key=>$d):?><a class="choice<?=((string)$key===$selected)?' active':''?>" href="<?=$h($url(['service'=>$service,'date'=>$date,'zone'=>$zone,'month'=>$days[$date]->format('Y-m'),'slot'=>(string)$key]))?>#horario"><span class="slot-hour"><?=$h($d->setTimezone(new DateTimeZone($zone))->format('h:i A'))?></span><small class="slot-zone"><?=$h($zones[$zone])?><?php if($d->setTimezone(new DateTimeZone($zone))->format('Y-m-d')!==$date):?> · <?=$h($d->setTimezone(new DateTimeZone($zone))->format('d/m'))?><?php endif;?></small></a><?php endforeach;?></div>
-<?php if($selected!==''):?><div id="horario"><a class="button continue-button"<?=$embedded?' target="_top"':''?> href="<?=$h($url(['step'=>$commercial?'checkout':'preview-form']+['service'=>$service,'date'=>$date,'zone'=>$zone,'slot'=>$selected]))?>#resumen">Continuar →</a></div><?php endif;?></div></div>
+<?php if($selected!==''):?><div id="horario"><a class="button continue-button"<?=($embedded&&!$commercial)?' target="_top"':''?> href="<?=$h($url(['step'=>$commercial?'checkout':'preview-form']+['service'=>$service,'date'=>$date,'zone'=>$zone,'slot'=>$selected]))?>#resumen">Continuar →</a></div><?php endif;?></div></div>
 <?php if(!$commercial&&$selected!==''):$d=$slots[$selected];?><section class="status recap" id="resumen"><p class="eyebrow">03 / RESUMEN DE DEMOSTRACIÓN</p><h2><?=$h($local($d))?></h2><p>Hasta <?=$h($local($d->modify('+'.$duration.' minutes')))?> · <?=$h($zones[$zone])?></p><p>Madrid: <?=$h($d->format('d/m/Y h:i A'))?></p><p>Importe previsto: <?=$h($services[$service][2])?> €</p><div class="demo-fields" aria-label="Ensayo de formulario"><h3>04 / Datos del consultante</h3><p>Ensayo con ficha ficticia fija. No introduzcas datos personales. Solo puedes cambiar el país y las opciones de prueba.</p>
 <?php if($demoError!==''):?><p role="alert"><?=$h($demoError)?></p><?php endif;?>
 <?php if($demoResult):?><div class="status" role="status"><strong>Formulario de prueba validado</strong><p>Tarifa y duración comprobadas por el servidor. No se ha reservado, guardado información ni iniciado un pago.</p></div><?php endif;?>
