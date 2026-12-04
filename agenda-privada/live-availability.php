@@ -24,6 +24,17 @@ function tmiLiveRequireGoogleBusy(int $a,int $b):array{
     if(!tmiGoogleBusyEnabled())throw new DomainException('Disponibilidad real de Google no autorizada.');
     return tmiGoogleBusy($a,$b);
 }
+// Return only bookable start/end pairs, never event details or customer records.
+function tmiLiveAvailableSlots(string $service,string $date):array{
+    if(!isset(SERVICES[$service])||!tmiPreviewValidDate($date))throw new DomainException('Servicio o fecha no válidos.');
+    $slots=tmiPreviewSlots($date,SERVICES[$service][1]);
+    if(!$slots)return [];
+    return tmiLiveLedgerStore(function(array &$rows)use($slots,$date){
+        $a=strtotime($date.' 00:00:00');$b=strtotime($date.' +1 day');
+        $busy=tmiLiveRequireGoogleBusy($a,$b);
+        return array_values(array_filter($slots,fn($s)=>tmiLiveSlotFree($rows,$busy,$s['start'],$s['end'],time())));
+    });
+}
 function tmiLiveHoldRecord(string $service,int $start,int $now):array{
     if(!isset(SERVICES[$service],TMI_SERVICE_PRICES_CENTS[$service]))throw new DomainException('Servicio no válido.');
     $chosen=false;
