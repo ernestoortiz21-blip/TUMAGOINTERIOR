@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Read-only work status. No inferred consent, approval, transcript access or delivery.
 if(!defined('DIR_PRIVATE')){http_response_code(404);exit;}
+require_once __DIR__.'/report-review.php';
 function tmiConsultantWorkStatus(array $r):string{
  if(($r['status']??null)!=='paid'||($r['checkout_channel']??null)!=='commercial'||($r['environment']??null)!=='live'||($r['pilot_one_euro']??false)!==false)return 'excluded';
  if(($r['appointment_status']??'scheduled')==='cancelled')return 'cancelled';
@@ -10,6 +11,7 @@ function tmiConsultantWorkStatus(array $r):string{
  if(($r['service']??null)!=='registros')return 'manual_service';
  $a=$r['preparation_authorization']??[];
  if(($a['reference']??null)!==($r['id']??null)||($a['preparation']??null)!==true||($a['withdrawn']??null)!==false||!is_string($a['evidence_ref']??null)||trim($a['evidence_ref'])==='')return 'waiting_consent';
+ $review=tmiReportReviewStatus($r);if($review!==null)return $review;
  // Never infer that the external ChatGPT project has finished writing.
  if(isset($r['preparation_job']['completed_at']))return 'preliminary_registered';
  return 'waiting_preliminary';
@@ -24,6 +26,9 @@ function tmiConsultantWorkLabel(string $s):string{
  'waiting_consent'=>'Pendiente de autorización documentada',
  'preliminary_registered'=>'Preliminar registrado; requiere revisión',
  'waiting_preliminary'=>'Pendiente de preparación espiritual',
+ 'report_pending_review'=>'Informe pendiente de revisión',
+ 'report_approved'=>'Aprobación registrada; comprobar revisión vigente',
+ 'report_pdf_ready'=>'PDF registrado; envío bloqueado',
  default=>'Revisión manual'};
 }
 function tmiConsultantWorkSelfTest():int{
