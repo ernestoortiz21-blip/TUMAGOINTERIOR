@@ -3,8 +3,9 @@ declare(strict_types=1);
 if(!defined('TMI_AGENDA_INTERNAL')||TMI_AGENDA_INTERNAL!==true){http_response_code(404);exit;}
 require_once __DIR__.'/release-policy.php';
 require_once __DIR__.'/legal-core.php';
-// Final code approval is intentionally OFF until deployment validation and recorded reviews.
-const TMI_PUBLIC_CONTROLLER_APPROVED=false;
+// Commercial phase approved by owner; private release policy and payment gates remain mandatory.
+// This flag does not enable documentary automation or report delivery.
+const TMI_PUBLIC_CONTROLLER_APPROVED=true;
 function tmiCommercialReleaseBoot():void{
     if(!tmiPublicReleaseAllowed(tmiReleasePolicyConfig()))return;
     $legal=tmiLiveLegalConfig();
