@@ -28,3 +28,6 @@ Estado: procedimiento pendiente de ejecución. No autoriza producción.
 
 ## 4. Evidencia mínima
 Fecha y responsable; commit; resultado de restauración aislada; resultado de preflight; prueba de disponibilidad con citas antiguas; ensayo de cierre/reapertura; incidencias pendientes. Mantener el lanzamiento bloqueado mientras falte evidencia.
+
+## Actualización del alcance de migración
+El titular informa de que no tiene citas en Calendly y solicita migración directa sin copia de Calendly. No se requiere exportación ni importación de citas antiguas. Antes del cambio, confirmar que no quedan procesos de contratación abiertos y suspender nuevas reservas de Calendly. Esta decisión no sustituye la verificación de seguridad y recuperación del nuevo sistema, que contiene configuración privada y registros de pagos de prueba. No se considera evidencia de restauración ni aprobación de los demás requisitos.
