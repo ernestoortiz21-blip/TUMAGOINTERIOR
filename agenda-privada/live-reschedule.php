@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 if(!defined('DIR_PRIVATE')||!function_exists('tmiLiveAppointmentPlan')){http_response_code(404);exit;}
-// Pure helpers. No real ledger or network writes are enabled in this release.
+// Rescheduling helpers and private execution; no public booking route.
 function tmiLiveReschedulePrepare(array &$rows,string $id,int $now,array $busy):array{
     foreach($rows as &$r)if($r['id']===$id){
         $p=$r['appointment_request']??[];
@@ -36,6 +36,42 @@ function tmiLiveRescheduleFinish(array &$r,array $event,int $now):void{
     $r['notification_jobs']=$jobs;
     $r['notification_revision']=($r['notification_revision']??0)+1;
     unset($r['appointment_request'],$r['reschedule_in_progress']);
+}
+// Explicit private execution; no public route or new payment is involved.
+function tmiLiveRescheduleExecute(string $id):void{
+    tmiLiveLedgerStore(function(array &$rows)use($id){
+        $r=tmiLiveFind($rows,$id);
+        if(($r['status']??null)!=='paid'||($r['appointment_status']??'scheduled')!=='scheduled'||isset($r['cancellation_in_progress']))throw new DomainException('Cita no disponible.');
+        if(isset($r['reschedule_in_progress']))return;
+        $p=$r['appointment_request']??[];
+        if(($p['action']??null)!=='reschedule'||!is_int($p['new_start']??null))throw new DomainException('Solicitud de cambio requerida.');
+        if(!in_array(['start'=>$p['new_start'],'end'=>$p['new_end']],tmiPreviewSlots(date('Y-m-d',$p['new_start']),SERVICES[$r['service']][1]),true))throw new DomainException('Horario fuera de agenda.');
+        $busy=tmiLiveRequireGoogleBusy($p['new_start'],$p['new_end']);
+        tmiLiveReschedulePrepare($rows,$id,time(),$busy);
+    });
+    tmiLiveLedgerStore(function(array &$rows)use($id){
+        foreach($rows as &$r)if($r['id']===$id){
+            $target=tmiLiveRescheduleTarget($r);
+            if($r['status']!=='paid'||($r['appointment_status']??'scheduled')!=='scheduled'||isset($r['cancellation_in_progress'])||($r['google_event']??null)!=='tmilive'.$id)throw new DomainException('Evento no disponible.');
+            $token=tmiLiveCalendarAccess();$path='/calendars/primary/events/tmilive'.$id;
+            [$code,$ev]=tmiGoogleApi($path,'GET',$token);
+            if($code!==200||!empty($ev['attendees']))throw new DomainException('Evento no verificable; revisión manual.');
+            // Read first: an earlier PATCH might already have succeeded.
+            try{$verified=tmiLiveCalendarVerify($target,$ev);}catch(DomainException $e){$verified=null;}
+            if($verified===null){
+                tmiLiveCalendarVerify($r,$ev);
+                if($r['start']<=time()||$target['start']<=time())throw new DomainException('Horario pasado; revisión manual.');
+                $busy=tmiLiveRequireGoogleBusy($target['start'],$target['end']);
+                if(!tmiLiveSlotFree($rows,$busy,$target['start'],$target['end'],time(),$id))throw new DomainException('Nuevo horario ocupado; ambos horarios siguen protegidos.');
+                [$code,$ev]=tmiGoogleApi($path.'?conferenceDataVersion=1&sendUpdates=none','PATCH',$token,tmiLiveReschedulePatch($r));
+                if($code!==200)throw new DomainException('Cambio no confirmado; ambos horarios siguen protegidos.');
+                [$code,$ev]=tmiGoogleApi($path,'GET',$token);
+                if($code!==200)throw new DomainException('Verificación pendiente.');
+            }
+            tmiLiveRescheduleFinish($r,$ev,time());return;
+        }
+        throw new DomainException('Reserva no encontrada.');
+    });
 }
 function tmiLiveRescheduleSelfTest():int{
     $now=2000000000;$id=str_repeat('a',24);$new=$now+259200;
