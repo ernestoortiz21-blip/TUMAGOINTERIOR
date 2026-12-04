@@ -31,3 +31,10 @@ Fecha y responsable; commit; resultado de restauración aislada; resultado de pr
 
 ## Actualización del alcance de migración
 El titular informa de que no tiene citas en Calendly y solicita migración directa sin copia de Calendly. No se requiere exportación ni importación de citas antiguas. Antes del cambio, confirmar que no quedan procesos de contratación abiertos y suspender nuevas reservas de Calendly. Esta decisión no sustituye la verificación de seguridad y recuperación del nuevo sistema, que contiene configuración privada y registros de pagos de prueba. No se considera evidencia de restauración ni aprobación de los demás requisitos.
+
+## 5. Conmutación de enlaces preparada
+Los botones comerciales de inicio, Tarot, Registros y Umbral pasan por /reservas/?step=entry&service=... . Por defecto, la entrada redirige al destino anterior: Calendly para Tarot y Registros; WhatsApp para Umbral. No abre un cuadro incrustado. No se autoriza el lanzamiento por haber desplegado estos enlaces.
+
+La configuración privada release-agenda.json puede contener website_booking_target: "legacy" (predeterminado). El cambio futuro a "commercial" exige además el desbloqueo explícito de código, public_enabled, todas las revisiones registradas, PayPal Live habilitado, fulfillment_enabled y el contrato aprobado. No activar estos indicadores como prueba ficticia. Si la entrada comercial está bloqueada, el gateway presenta mantenimiento y no deriva automáticamente a Calendly. Para volver al proveedor antiguo, verificar primero la disponibilidad y los pagos pendientes antes de cambiar el destino de forma expresa.
+
+Comprobar después del despliegue (sin cobros): los tres enlaces de entrada, su redirección al proveedor anterior, las tres vistas previas y el panel release-check. La validación HTTP de CI no sustituye la comprobación en Hostinger.
