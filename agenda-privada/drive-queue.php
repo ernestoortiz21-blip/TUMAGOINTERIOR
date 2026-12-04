@@ -22,7 +22,7 @@ function tmiDriveQueueRun():array{
   usort($eligible,fn($a,$b)=>($a['drive_job']['next_attempt_at']??0)<=>($b['drive_job']['next_attempt_at']??0));
   return $eligible[0]??null;
  });
- if($r===null)return ['status'=>'empty'];
+ if($r===null)return function_exists('tmiSyncDetectOne')?tmiSyncDetectOne():['status'=>'empty'];
  $id=$r['id'];$saved=tmiDriveResourceStore();$token=tmiDriveAccess();
  $ids=tmiDriveResourceCheck($token,$saved['resources']??[]);$parent=$ids['parent'];unset($ids['parent']);
  if(!defined('TMI_DRIVE_WORKER_APPROVED'))define('TMI_DRIVE_WORKER_APPROVED',true);
