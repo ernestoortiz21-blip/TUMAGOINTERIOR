@@ -649,7 +649,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.19.1</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.20</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -714,8 +714,8 @@ foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'C
 <p>Registros akáshicos · 65,00 € · Configurado</p>
 <p>El Umbral · 60,00 € · Configurado</p>
 <p><strong>Prueba de pago · 1,00 €</strong></p>
-<p><a class="primary nextlink" href="<?=tmiPreviewH(tmiHostedPaymentLinks()['pilot']['url'])?>" target="_blank" rel="noopener noreferrer">Abrir prueba de PayPal · 1,00 €</a></p>
-<p class="fine">Antes de pagar, verifica el importe y el destinatario. Esta prueba es independiente de las órdenes anteriores. No repitas un pago si hay dudas sobre su resultado.</p>
+<p>Prueba de enlace fijo finalizada. No se requieren más pagos por ese enlace.</p>
+<p class="fine">Los enlaces fijos son independientes de las reservas. No los utilices para confirmar una cita. Los pagos anteriores se conservan para conciliación administrativa.</p>
 <a href="?step=live-admin">Volver a reservas reales</a></section>
 <?php elseif($view==='book'&&$step==='live-method'):?>
 <section class="admin"><h2>Selecciona tu método de pago</h2>
@@ -726,9 +726,9 @@ $pr=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,(string)($binding['id
 tmiLiveReturnBinding($binding,$pr,(string)($binding['order']??''),time());
 if($pr['status']!=='order_created'||($pr['expires']??0)<=time()||($pr['pilot_one_euro']??false)!==true||tmiLiveExpectedAmount($pr)!=='1.00')throw new DomainException('Orden no disponible.');
 $client=$cfg['paypal_client_id'];unset($cfg);
-$sdk='https://www.paypal.com/sdk/js?'.http_build_query(['client-id'=>$client,'currency'=>'EUR','intent'=>'capture','components'=>'buttons,card-fields,funding-eligibility','locale'=>'es_ES']);
+$sdk='https://www.paypal.com/sdk/js?'.http_build_query(['client-id'=>$client,'currency'=>'EUR','intent'=>'capture','components'=>'buttons,card-fields,funding-eligibility','enable-funding'=>'card','locale'=>'es_ES']);
 ?>
-<p><strong>1,00 EUR · Piloto privado real</strong></p><p>Los métodos disponibles dependen de la elegibilidad de PayPal. No guardamos los datos de tu tarjeta.</p>
+<p><strong>1,00 EUR · Piloto privado real</strong></p><p>Selecciona PayPal o tarjeta. Esta orden está vinculada a tu reserva. No guardamos los datos de tu tarjeta. No utilices los enlaces de pago fijos para esta reserva.</p>
 <div id="tmi-pay-sdk" data-order="<?=tmiPreviewH($pr['order'])?>" data-csrf="<?=$csrf?>">
 <div id="tmi-wallet"></div><div id="tmi-card-button"></div>
 <div id="tmi-card-section" hidden><h3>Tarjeta de débito o crédito</h3>
