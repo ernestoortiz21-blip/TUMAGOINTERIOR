@@ -17,6 +17,7 @@ const SERVICES=['tarot'=>['Tarot evolutivo',90], 'registros'=>['Registros akásh
 const TMI_SERVICE_PRICES_CENTS=['tarot'=>3000,'registros'=>6500,'umbral'=>6000];
 require_once __DIR__.'/sandbox-payment.php';
 require_once __DIR__.'/hosted-payment-links.php';
+require_once __DIR__.'/hosted-payment-report.php';
 require_once __DIR__.'/live-payment-contract.php';
 require_once __DIR__.'/live-ledger.php';
 require_once __DIR__.'/live-transport.php';
@@ -289,6 +290,13 @@ try{
             if($o['status']==='APPROVED'){tmiPreviewRedirect('','','book','live-return');}
             if(!is_string($r['approval']??null)||!tmiLiveTransportApproval($r['approval']))throw new DomainException('Enlace de pago no válido.');
             tmiPreviewRedirect('','','book','live-method');
+        }
+        if($action==='hosted_report'){
+            $step='payment-links';
+            if(time()<($_SESSION['hosted_report_next']??0))throw new DomainException('Espera antes de repetir la consulta.');
+            $_SESSION['hosted_report_next']=time()+30;
+            $_SESSION['hosted_report_result']=tmiHostedReport(trim(tmiPreviewInput('transaction_id')));
+            tmiPreviewRedirect('','','book','payment-links');
         }
         if($action==='live_order_inspect'){
             $step='live-admin';
@@ -641,7 +649,7 @@ h1,h2,.monthbar strong{color:var(--accent)}.brand{color:#80602d}.shell,.admin,.l
 }
 @media(prefers-reduced-motion:reduce){.service-sigil,.service-sigil *,.meta svg,.receiptmark{animation:none!important;stroke-dashoffset:0!important}}
 </style><script src="/agenda-privada/timezone.js" defer></script></head><body><main class="wrap">
-<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.18</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
+<div class="top"><div class="brand">Tu Mago Interior · Agenda privada 10.9.19</div><?php if($authed&&$ready):?><nav class="navlinks"><a href="<?=PREVIEW_URL?>">Vista consultante</a><?php if($pending&&$pending['kind']==='hold'):?><a href="?step=payment">Pago pendiente</a><?php endif;?><a href="?view=admin">Gestión de agenda</a><a href="?step=google">Google Calendar</a><a href="?step=consultantes">Consultantes</a><a href="?step=paypal-live">PayPal real</a><a href="?step=legal">Condiciones legales</a><a href="?step=release-check">Lanzamiento</a><a href="?step=live-admin">Reservas reales</a><a href="?step=live-form&amp;service=<?=tmiPreviewH($service)?>">Formulario definitivo</a><form method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="quiet" name="action" value="logout">Cerrar sesión</button></form></nav><?php endif;?></div>
 <p class="notice"><strong>Modo de pruebas.</strong> Disponibilidad simulada; pagos de 1,00 EUR exclusivamente en PayPal Sandbox, sin dinero ni citas reales. Calendly sigue activo.</p>
 <?php if($error!==''):?><p class="notice error" role="alert"><?=tmiPreviewH($error)?></p><?php endif;?>
 <?php if($msg!==''):?><p class="notice" role="status"><?=tmiPreviewH($msg)?></p><?php endif;?>
@@ -698,7 +706,9 @@ foreach($checks as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'C
 <?php $pf=$_SESSION['release_preflight_result']??null;if(is_array($pf)):?><h3>Última comprobación integral</h3><p><?=tmiPreviewH(date('d/m/Y H:i',$pf['at']))?> · Madrid</p><?php foreach($pf['checks'] as $label=>$ok):?><p><?=tmiPreviewH($label)?>: <strong><?=$ok?'Correcto':'Pendiente'?></strong></p><?php endforeach;?><p>No se han creado órdenes ni eventos, ni se han enviado correos. SMTP comprueba conexión, no entrega.</p><?php endif;?>
 <?php foreach($diagnostics as $message):?><p class="notice"><?=tmiPreviewH($message)?></p><?php endforeach;?><p>Siguen pendientes la revisión de seguridad, la prueba de extremo a extremo y la publicación pública. Los indicadores de configuración no prueban una transacción ni una entrega real.</p></section>
 <?php elseif($view==='book'&&$step==='payment-links'):?>
-<section class="admin"><h2>Enlaces de pago PayPal</h2>
+<section class="admin"><h2>Enlaces de pago PayPal</h2><h3>Consultar pagos de prueba recibidos</h3><p>Solo lectura · últimos dos días · importe positivo de 1 EUR. No asigna pagos a reservas.</p>
+<form method="post" action="?step=payment-links"><input type="hidden" name="csrf" value="<?=$csrf?>"><label class="formlabel">ID de transacción del vendedor (opcional)</label><input class="field" name="transaction_id" maxlength="40"><button class="secondary" name="action" value="hosted_report">Consultar transacciones PayPal</button></form>
+<?php $report=$_SESSION['hosted_report_result']??null;unset($_SESSION['hosted_report_result']);if(is_array($report)):?><div class="notice"><strong><?=count($report['rows'])?> movimientos de 1 EUR encontrados</strong><p>Consulta: <?=tmiPreviewH($report['checked_at'])?></p><?php foreach($report['rows'] as $tr):?><p>ID: <?=tmiPreviewH($tr['id'])?> · <?=tmiPreviewH($tr['amount'])?><br>Estado PayPal: <?=tmiPreviewH($tr['status'])?> · Tipo: <?=tmiPreviewH($tr['code'])?><br>Fecha: <?=tmiPreviewH($tr['date'])?><br>Referencia adicional: <?=$tr['reference_present']?'Presente':'No informada'?></p><?php endforeach;?><?php if($report['truncated']):?><p>Consulta parcial: utiliza un ID específico.</p><?php endif;?></div><?php endif;?>
 <p class="notice">Prueba privada de la página de pago alojada por PayPal. No confirma reservas ni genera citas. Los enlaces comerciales se muestran únicamente como configuración, sin habilitar cobros desde la agenda.</p>
 <p>Tarot evolutivo · 30,00 € · Configurado</p>
 <p>Registros akáshicos · 65,00 € · Configurado</p>
