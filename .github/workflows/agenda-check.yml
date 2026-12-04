@@ -36,7 +36,9 @@ jobs:
             sleep 1
           done
           grep -q 'Tu Mago Interior' /tmp/agenda-home.html
-          curl -fsS "$base?service=tarot&zone=Pacific%2FChatham" -o /tmp/agenda-calendar.html
+          day=$(php -r 'date_default_timezone_set("Europe/Madrid"); define("TMI_AGENDA_INTERNAL",true); require "agenda-privada/booking-core.php"; for($i=1;$i<=30;$i++){ $d=date("Y-m-d",strtotime("+".$i." days")); if(tmiPreviewSlots($d,90)){echo $d;break;}}')
+          test -n "$day"
+          curl -fsS "$base?service=tarot&zone=Pacific%2FChatham&date=$day" -o /tmp/agenda-calendar.html
           grep -q 'slot-hour' /tmp/agenda-calendar.html
           grep -Eq '[0-9]{2}:[0-9]{2} (AM|PM)' /tmp/agenda-calendar.html
           grep -q 'Chatham' /tmp/agenda-calendar.html
