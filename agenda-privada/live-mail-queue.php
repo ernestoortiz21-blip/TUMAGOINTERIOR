@@ -11,7 +11,7 @@ function tmiLiveMailPayload(array $r,string $type,int $now):array{
 }
 function tmiLiveMailClaim(array &$rows,int $now):?array{
     foreach($rows as &$r){
-        if($r['status']!=='paid'||!is_array($r['notification_jobs']??null))continue;
+        if($r['status']!=='paid'||($r['appointment_status']??'scheduled')!=='scheduled'||isset($r['cancellation_in_progress'])||!is_array($r['notification_jobs']??null))continue;
         foreach(['confirm','24h','1h'] as $type){
             $job=$r['notification_jobs'][$type]??[];
             if(($job['status']??null)!=='pending'||!is_int($job['due']??null))continue;
@@ -54,7 +54,7 @@ function tmiLiveMailQueueRun():array{
     $counts=['accepted'=>0,'uncertain'=>0,'calendar_pending'=>0];
     $sync=tmiLiveLedgerStore(function(array &$rows){
         $now=time();
-        foreach($rows as &$r)if($r['status']==='paid'&&$r['start']>$now&&($r['calendar_status']??null)!=='meet_ready'&&($r['calendar_attempt_at']??0)<=$now-300){
+        foreach($rows as &$r)if($r['status']==='paid'&&($r['appointment_status']??'scheduled')==='scheduled'&&!isset($r['cancellation_in_progress'])&&$r['start']>$now&&($r['calendar_status']??null)!=='meet_ready'&&($r['calendar_attempt_at']??0)<=$now-300){
             $r['calendar_attempt_at']=$now;return $r['id'];
         }return null;
     });
