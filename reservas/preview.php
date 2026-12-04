@@ -1,0 +1,33 @@
+<?php
+declare(strict_types=1);
+// Visual rehearsal only: no session, private files, provider calls, persistent writes or contact data.
+if(!defined('TMI_AGENDA_INTERNAL')||TMI_AGENDA_INTERNAL!==true){http_response_code(404);exit;}
+function tmiBookingVisualPreview(string $step,string $method):never{
+    if($method!=='GET'){http_response_code(405);header('Allow: GET');exit;}
+    $h=fn(string $s)=>htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+    $get=fn(string $k)=>is_string($_GET[$k]??null)?$_GET[$k]:'';
+    $service=$get('service');if(!isset(SERVICES[$service]))$service='tarot';
+    $zone=$get('zone');if(!isset(TMI_ZONES[$zone]))$zone='Europe/Madrid';
+    $date=$get('date');if(!tmiPreviewValidDate($date))$date=date('Y-m-d',strtotime('+1 day'));
+    $slots=tmiPreviewSlots($date,SERVICES[$service][1]);
+    if(!$slots){$date=date('Y-m-d',strtotime('next Monday'));$slots=tmiPreviewSlots($date,SERVICES[$service][1]);}
+    if(!$slots){http_response_code(400);exit('Selecciona otro día de demostración.');}
+    $start=$slots[0]['start'];foreach($slots as $sl)if((string)$sl['start']===$get('slot'))$start=$sl['start'];
+    $end=$start+SERVICES[$service][1]*60;$amount=number_format(TMI_SERVICE_PRICES_CENTS[$service]/100,2,',','.');
+    $q=['service'=>$service,'zone'=>$zone,'date'=>$date,'slot'=>(string)$start];
+    $url=fn(string $s)=>'/reservas/?'.http_build_query(['step'=>$s]+$q);
+    $mode=in_array($get('result'),['card','paypal','review','expired'],true)?$get('result'):'card';
+    $titles=['preview-form'=>'Completa tus datos','preview-payment'=>'Finaliza tu reserva','preview-receipt'=>match($mode){'review'=>'Pago en revisión','expired'=>'Retención finalizada',default=>'Tu encuentro está confirmado'}];
+    ?>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=$h($titles[$step])?> | Tu Mago Interior</title><link rel="stylesheet" href="/reservas/agenda.css?v=10"><script src="/reservas/commercial-form.js?v=1" defer></script></head><body>
+<header><div class="wrap bar"><a class="brand" href="/"><img src="/assets/umbral-emblema.webp" width="48" height="48" alt=""><span>TU MAGO INTERIOR<small>REFLEXIÓN Y AUTOCONOCIMIENTO</small></span></a><a href="/reservas/">Volver a la agenda</a></div></header>
+<main class="wrap commercial-main"><div class="status preview-banner" role="status"><strong>Vista previa de diseño</strong> · Sin reserva, cobro ni correo real. No introduzcas datos personales.</div>
+<nav class="crumb" aria-label="Pasos de reserva"><a href="/reservas/">01 / Servicio</a><a href="<?=$h('/reservas/?'.http_build_query($q))?>">02 / Fecha y hora</a><a class="<?=$step==='preview-form'?'step-current':''?>" href="<?=$h($url('preview-form'))?>">03 / Tus datos</a><a class="<?=$step==='preview-payment'?'step-current':''?>" href="<?=$h($url('preview-payment'))?>">04 / Pago</a><a class="<?=$step==='preview-receipt'?'step-current':''?>" href="<?=$h($url('preview-receipt'))?>">05 / Confirmación</a></nav>
+<section class="demo"><aside class="summary"><img class="session-emblem" src="/assets/umbral-emblema.webp" width="64" height="64" alt=""><p class="eyebrow">TU SESIÓN</p><h2><?=$h(SERVICES[$service][0])?></h2><div class="session-meta"><p><?=$h((string)SERVICES[$service][1])?> minutos · Google Meet</p><p><?=$h(tmiPreviewLocal($start,$zone,'d/m/Y h:i A'))?> – <?=$h(tmiPreviewLocal($end,$zone,'d/m/Y h:i A'))?></p><p><?=$h(TMI_ZONES[$zone])?></p></div><div class="price"><strong><?=$h($amount)?> €</strong></div></aside>
+<div class="scheduler commercial-content"><h1><?=$h($titles[$step])?></h1>
+<?php if($step==='preview-form'):?><div class="demo-fields"><fieldset><label>Nombre completo<input value="Nombre Apellido de prueba" disabled></label><small>Incluye todos tus nombres y apellidos sin abreviaturas.</small><label>Fecha de nacimiento<input type="date" value="1990-01-01" disabled></label><label>País<select id="commercial-country"><?php foreach(tmiLiveCountries() as $c):?><option data-prefix="<?=$h($c['prefix'])?>" <?=$c['code']==='ES'?'selected':''?>><?=$h($c['name'])?></option><?php endforeach;?></select></label><label>WhatsApp<div class="phone-field"><span id="commercial-prefix">+34</span><input type="tel" value="000 000 000" disabled></div></label><label>Correo electrónico<input type="email" value="prueba@example.invalid" disabled></label><details><summary>Condiciones de contratación y privacidad</summary><p>Texto ilustrativo pendiente de revisión final. Reprogramación con al menos 48 horas de antelación. Los derechos legales del consumidor prevalecen.</p></details><label class="tick"><input type="checkbox" checked disabled> Acepto las condiciones de contratación y he leído la información de privacidad (simulación).</label><?php if($start-time()<14*86400):?><label class="tick"><input type="checkbox" checked disabled> Solicito el inicio anticipado del servicio (simulación).</label><?php endif;?><a class="button" href="<?=$h($url('preview-payment'))?>">Continuar al pago</a></fieldset></div>
+<?php elseif($step==='preview-payment'):?><p>Elige tu método de pago. No almacenamos los datos de tu tarjeta.</p><div class="payment-total"><span>Total</span><strong><?=$h($amount)?> €</strong></div><div class="payment-methods"><a class="button" href="<?=$h($url('preview-receipt').'&result=card')?>">Tarjeta de débito o crédito · simular</a><a class="button outline" href="<?=$h($url('preview-receipt').'&result=paypal')?>">PayPal · simular</a></div><p class="demo-note">En producción se mostrarán los botones oficiales de PayPal según elegibilidad.</p><details><summary>Otros estados de ejemplo</summary><a class="button outline" href="<?=$h($url('preview-receipt').'&result=review')?>">Pago pendiente de verificar</a><a class="button outline" href="<?=$h($url('preview-receipt').'&result=expired')?>">Retención caducada</a></details>
+<?php else:?><?php if($mode==='review'):?><p>No repitas el pago. Consulta el estado de la reserva.</p><?php elseif($mode==='expired'):?><p>Selecciona otro horario para continuar.</p><?php else:?><p>Referencia: <strong>DEMO-000001</strong></p><p>Pago simulado mediante <?=$mode==='card'?'tarjeta':'PayPal'?>.</p><p>En una reserva real recibirás el enlace de Google Meet y los recordatorios por correo.</p><button class="button" disabled>Acceder a Google Meet (simulación)</button><?php endif;?><a class="button outline" href="/reservas/">Volver a la agenda</a><?php endif;?></div></section></main>
+<footer><div class="wrap bar"><span>Tu Mago Interior · tumagointerior.es</span><a href="mailto:tumagointerior@tumagointerior.es">Contacto</a></div></footer></body></html>
+<?php exit;
+}
