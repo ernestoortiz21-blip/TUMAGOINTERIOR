@@ -2,6 +2,7 @@
 const root=document.getElementById('commercial-pay-sdk');if(!root)return;
 const status=document.getElementById('commercial-pay-status'),order=root.dataset.order,csrf=root.dataset.csrf;
 const expiry=Number(root.dataset.expires)*1000;let busy=false;
+const returnUrl='/reservas/?step=return'+(new URLSearchParams(location.search).get('embed')==='1'?'&embed=1':'');
 const say=s=>{if(status)status.textContent=s;};
 const createOrder=()=>!busy&&Number.isFinite(expiry)&&Date.now()<expiry?Promise.resolve(order):Promise.reject(new Error('Retención no disponible'));
 const onApprove=async data=>{
@@ -10,9 +11,9 @@ const onApprove=async data=>{
  busy=true;say('Verificando el pago. No cierres esta página.');
  try{
  const body=new URLSearchParams({csrf,action:'capture',token:order});
- const res=await fetch('/reservas/?step=return',{method:'POST',credentials:'same-origin',body,redirect:'follow'});
+ const res=await fetch(returnUrl,{method:'POST',credentials:'same-origin',body,redirect:'follow'});
  if(!res.ok)throw Error('response');
- location.assign('/reservas/?step=return');
+ location.assign(returnUrl);
  }catch(e){say('Resultado no confirmado. Consulta el estado antes de intentar otro pago.');}
 };
 const onCancel=()=>say('Autorización cancelada. Consulta el estado de tu reserva.');
