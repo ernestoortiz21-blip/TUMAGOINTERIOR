@@ -1,0 +1,31 @@
+<?php
+declare(strict_types=1);
+if(!defined('TMI_AGENDA_INTERNAL')||TMI_AGENDA_INTERNAL!==true){http_response_code(404);exit;}
+const DIR_PRIVATE=__DIR__.'/../../.tmi-reservas';
+const TMI_ZONES=['Europe/Madrid'=>'España peninsular','Atlantic/Canary'=>'Islas Canarias','America/Bogota'=>'Colombia','America/Lima'=>'Perú','America/Mexico_City'=>'México (Ciudad de México)','America/Santiago'=>'Chile (Santiago)','America/Argentina/Buenos_Aires'=>'Argentina','America/Caracas'=>'Venezuela','America/Guayaquil'=>'Ecuador continental','America/New_York'=>'Estados Unidos (Este)','America/Los_Angeles'=>'Estados Unidos (Pacífico)','UTC'=>'UTC'];
+const SERVICES=['tarot'=>['Tarot evolutivo',90], 'registros'=>['Registros akáshicos',90], 'umbral'=>['El Umbral de un Nuevo Ciclo',60]];
+const TMI_SERVICE_PRICES_CENTS=['tarot'=>3000,'registros'=>6500,'umbral'=>6000];
+function tmiPreviewLocal(int $stamp,string $zone,string $format='H:i'):string{
+    return (new DateTimeImmutable('@'.$stamp))->setTimezone(new DateTimeZone($zone))->format($format);
+}
+function tmiPreviewPrivateMode(string $file,int $mode):bool{
+    $p=@fileperms($file);return $p!==false && ($p&0777)===$mode && !is_link($file);
+}
+function tmiPreviewValidDate(string $d):bool{
+    if(!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D',$d))return false;
+    $v=DateTimeImmutable::createFromFormat('!Y-m-d',$d);
+    return $v!==false&&$v->format('Y-m-d')===$d&&$d>=date('Y-m-d',strtotime('+1 day'))&&$d<=date('Y-m-d',strtotime('+30 days'));
+}
+function tmiPreviewIntervals(string $d):array{
+    $w=(int)(new DateTimeImmutable($d))->format('N');
+    return $w===7?[]:($w===6?[['10:00','12:00']]:[['10:00','12:00'],['14:00','16:00'],['18:00','20:00']]);
+}
+function tmiPreviewSlots(string $d,int $duration):array{
+    if(!tmiPreviewValidDate($d))return [];
+    $out=[];
+    foreach(tmiPreviewIntervals($d) as [$from,$to]){
+        $a=strtotime("$d $from");$b=strtotime("$d $to");
+        for($t=$a;$t+$duration*60<=$b;$t+=1800)$out[]=['start'=>$t,'end'=>$t+$duration*60];
+    }
+    return $out;
+}
