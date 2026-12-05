@@ -1,0 +1,41 @@
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+const origin='https://tumagointerior.es', tag='G-FE2J0THH3H';
+const script=fs.readFileSync('assets/analytics-consent.js','utf8');
+const css=fs.readFileSync('assets/analytics-consent.css','utf8');
+test('consent lifecycle, no external analytics data', async ({page,context})=>{
+  const requests=[];
+  await context.route('**/*',async route=>{
+    const u=new URL(route.request().url());
+    if(u.hostname==='www.googletagmanager.com'){requests.push(u.href);return route.fulfill({contentType:'application/javascript',body:'document.cookie="_ga=fixture; Path=/; Secure";'});}
+    if(u.origin!==origin)return route.abort();
+    if(u.pathname==='/assets/analytics-consent.js')return route.fulfill({contentType:'application/javascript',body:script});
+    if(u.pathname==='/assets/analytics-consent.css')return route.fulfill({contentType:'text/css',body:css});
+    return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/analytics-consent.css"><button data-tmi-cookie-settings>Configurar cookies</button><script defer src="/assets/analytics-consent.js"></script>'});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin+'/tarot-online/');
+  const panel=page.locator('.tmi-consent-panel');
+  await expect(panel).toBeVisible(); expect(requests).toHaveLength(0);
+  expect((await context.cookies()).some(c=>c.name.startsWith('_ga'))).toBeFalsy();
+  await page.getByRole('button',{name:'Rechazar analítica'}).click();
+  await expect(panel).toBeHidden(); await page.reload(); await expect(panel).toBeHidden(); expect(requests).toHaveLength(0);
+  await page.getByRole('button',{name:'Configurar cookies'}).click();
+  await page.getByRole('button',{name:'Aceptar analítica'}).click();
+  await expect.poll(()=>requests.length).toBe(1);
+  await expect.poll(async()=> (await context.cookies()).some(c=>c.name==='_ga')).toBeTruthy();
+  expect(await page.evaluate(id=>window['ga-disable-'+id],tag)).toBe(false);
+  await page.getByRole('button',{name:'Configurar cookies'}).click();
+  await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Rechazar analítica'}).click()]);
+  await expect(panel).toBeHidden();
+  expect(await page.evaluate(id=>window['ga-disable-'+id],tag)).toBe(true);
+  expect((await context.cookies()).some(c=>c.name.startsWith('_ga'))).toBeFalsy();
+  expect(requests).toHaveLength(1);
+  await page.getByRole('button',{name:'Configurar cookies'}).click();
+  await page.getByRole('button',{name:'Aceptar analítica'}).click();
+  await expect.poll(()=>requests.length).toBe(2);
+  await page.goto(origin+'/gestion/index.php');
+  await expect(panel).toHaveCount(0); expect(requests).toHaveLength(2);
+  await page.goto(origin+'/reservas/');
+  await expect(panel).toHaveCount(0); expect(requests).toHaveLength(2);
+});
