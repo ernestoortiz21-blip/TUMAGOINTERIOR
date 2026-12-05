@@ -6,6 +6,7 @@
   const key = 'tmi_analytics_consent_v1', id = 'G-FE2J0THH3H', lifetime = 180 * 86400000;
   const read = () => { try { const x = JSON.parse(localStorage.getItem(key)); return x && ['yes','no'].includes(x.choice) && Number.isFinite(x.at) && x.at <= Date.now() && Date.now()-x.at < lifetime ? x.choice : null; } catch (_) { return null; } };
   let choice = read(), started = false, panel;
+  let persisted = true;
   window['ga-disable-'+id] = true;
   function clearCookies() {
     for (const entry of document.cookie.split(';')) {
@@ -15,7 +16,8 @@
     }
   }
   function start() {
-    if (choice !== 'yes' || started) return;
+    if (choice !== 'yes') return;
+    if (started) { location.reload(); return; }
     started = true;
     window['ga-disable-'+id] = false;
     window.dataLayer = window.dataLayer || [];
@@ -31,13 +33,14 @@
   }
   function stop() {
     window['ga-disable-'+id] = true;
-    if (started && typeof window.gtag === 'function') window.gtag('consent','update',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+    // Disable the tag before removing cookies; reload to unload its runtime.
     clearCookies();
   }
   function select(value) {
     choice = value;
-    try { localStorage.setItem(key,JSON.stringify({choice:value,at:Date.now()})); } catch (_) {}
-    if (value === 'yes') start(); else stop();
+    try { localStorage.setItem(key,JSON.stringify({choice:value,at:Date.now()})); } catch (_) { persisted = false; }
+    if (!persisted) { choice = 'no'; stop(); panel.hidden = true; if (started) location.replace(location.origin+path); return; }
+    if (value === 'yes') { if (!started || window['ga-disable-'+id]) start(); } else { stop(); if (started) { location.reload(); return; } }
     panel.hidden = true;
     document.querySelector('[data-tmi-cookie-settings]')?.focus({preventScroll:true});
   }
@@ -48,6 +51,6 @@
   document.body.appendChild(panel);
   panel.addEventListener('click',e=>{ const button=e.target.closest('button[data-choice]'); if(button) select(button.dataset.choice); });
   document.querySelectorAll('[data-tmi-cookie-settings]').forEach(button=>button.addEventListener('click',()=>{panel.hidden=false;panel.querySelector('button').focus();}));
-  window.addEventListener('storage',e=>{if(e.key!==key && e.key!==null)return;choice=read();if(choice!=='yes'){stop();panel.hidden=choice!==null;}else if(!started){start();panel.hidden=true;}});
+  window.addEventListener('storage',e=>{if(e.key!==key && e.key!==null)return;choice=read();if(choice!=='yes'){stop();if(started){location.reload();return;}panel.hidden=choice!==null;}else if(!started || window['ga-disable-'+id]){start();panel.hidden=true;}});
   if (choice === 'yes') start(); else clearCookies();
 })();
