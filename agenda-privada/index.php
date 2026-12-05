@@ -151,6 +151,7 @@ try{tmiCommercialReleaseBoot();}catch(Throwable $e){}
 // CLI only: no web route can trigger automatic mail. Same private storage and sandbox guard.
 if(PHP_SAPI==='cli'){
     if(($argv[1]??'')==='--report-queue'){
+  if(!defined('TMI_REPORT_TRANSPORT_RELEASE'))define('TMI_REPORT_TRANSPORT_RELEASE',getenv('TMI_REPORT_TRANSPORT_RELEASE')==='1');
         try{echo json_encode(tmiReportQueueRun(),JSON_THROW_ON_ERROR)."\n";exit(0);}
         catch(Throwable $e){fwrite(STDERR,"Cola documental bloqueada o pendiente de revision.\n");exit(1);}
     }
