@@ -7,11 +7,11 @@ test('consent lifecycle, no external analytics data', async ({page,context})=>{
   const requests=[];
   await context.route('**/*',async route=>{
     const u=new URL(route.request().url());
-    if(u.hostname==='www.googletagmanager.com'){requests.push(u.href);return route.fulfill({contentType:'application/javascript',body:'document.cookie="_ga=fixture; Path=/; Secure";'});}
+    if(u.hostname==='www.googletagmanager.com'){requests.push(u.href);return route.fulfill({contentType:'application/javascript; charset=utf-8',body:'document.cookie="_ga=fixture; Path=/; Secure";'});}
     if(u.origin!==origin)return route.abort();
-    if(u.pathname==='/assets/analytics-consent.js')return route.fulfill({contentType:'application/javascript',body:script});
+    if(u.pathname==='/assets/analytics-consent.js')return route.fulfill({contentType:'application/javascript; charset=utf-8',body:script});
     if(u.pathname==='/assets/analytics-consent.css')return route.fulfill({contentType:'text/css',body:css});
-    return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/analytics-consent.css"><button data-tmi-cookie-settings>Configurar cookies</button><script defer src="/assets/analytics-consent.js"></script>'});
+    return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/analytics-consent.css"><button data-tmi-cookie-settings>Configurar cookies</button><script defer src="/assets/analytics-consent.js"></script>'});
   });
   await page.setViewportSize({width:390,height:844});
   await page.goto(origin+'/tarot-online/');
