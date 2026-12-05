@@ -42,7 +42,7 @@ function tmiReportQueueRun():array{
  }throw new DomainException('Reserva no encontrada.');
  });
  // Claim is durable before transport. Any interruption leaves attempted, never retry.
- return tmiLiveLedgerStore(function(array &$rows)use($r,$id,$claim,$token,$cfg){
+ return tmiLiveLedgerStore(function(array &$rows)use($r,$id,$claim,$token){
  foreach($rows as &$fresh)if($fresh['id']===$id){
   $expected=$r;$expected['report_review']['delivery']=$claim;
   if($fresh!==$expected||!tmiReportQueueConfig())throw new DomainException('Expediente cambiado o envio desactivado.');
@@ -52,6 +52,8 @@ function tmiReportQueueRun():array{
    $bytes=tmiReportPdfReadBytes($id,$claim['pdf_sha256']);
    $checked=tmiReportTransportClaim($r,$rev,$bytes,$claim['attempted_at']);
    if($checked['record']!==$claim)throw new DomainException('Intento no coincide.');
+   $cfg=tmiConfirmationSmtpConfig();
+   if(!tmiReportQueueConfig()||($cfg['report_delivery_enabled']??false)!==true)throw new DomainException('Entrega documental desactivada.');
    $accepted=tmiReportTransportSmtp($cfg,$checked['payload']);
   }catch(Throwable $e){}
   $fresh['report_review']['delivery']=tmiReportTransportFinish($claim,$claim['message_key'],$accepted,time());

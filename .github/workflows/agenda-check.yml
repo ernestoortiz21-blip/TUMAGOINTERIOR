@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'agenda-privada/**'
+      - 'tests/report-storage.php'
       - 'reservas/**'
       - 'index.html'
       - 'tarot-online/**'
@@ -22,6 +23,8 @@ jobs:
         run: find agenda-privada reservas -name '*.php' -print0 | xargs -0 -n 1 php -l
       - name: Offline booking regression
         run: php agenda-privada/check-offline.php
+      - name: Isolated report PDF storage
+        run: php tests/report-storage.php
       - name: JavaScript syntax
         run: find reservas -name '*.js' -print0 | xargs -0 -n 1 node --check
       - name: Public HTTP smoke test
