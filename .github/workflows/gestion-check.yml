@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   offline:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +49,10 @@ jobs:
             curl -fsS -b /tmp/gestion.cookies "$base?p=$page" -o /tmp/gestion-page.html
             grep -q 'Gestión privada' /tmp/gestion-page.html
           done
+          curl -fsS -b /tmp/gestion.cookies "$base?p=estadisticas&periodo=mes" -o /tmp/gestion-stats.html
+          for label in 'Objetivo semanal' 'Audiencia web' 'Rendimiento por servicio' 'Evolución mensual' 'Datos pendientes de conexión segura'; do grep -q "$label" /tmp/gestion-stats.html; done
+          curl -fsS "$base?p=estadisticas" -o /tmp/gestion-stats-anon.html
+          ! grep -q 'Objetivo semanal' /tmp/gestion-stats-anon.html
           curl -fsS -b /tmp/gestion.cookies "$base?id=aaaaaaaaaaaaaaaaaaaaaaaa" -o /tmp/gestion-detail.html
           grep -q 'fixture@example.invalid' /tmp/gestion-detail.html
           curl -fsS "$base?id=aaaaaaaaaaaaaaaaaaaaaaaa" -o /tmp/gestion-anon.html
