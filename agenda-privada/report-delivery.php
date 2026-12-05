@@ -32,6 +32,7 @@ function tmiReportDeliveryPrepare(string $id,string $expected,string $pdfHash,st
  foreach($rows as &$r)if($r['id']===$id){
   if(($r['report_review']??[])!==$s['record']||($r['preparation_authorization']??null)!==$s['authorization'])throw new DomainException('Expediente cambiado.');
   $bytes=tmiReportPdfReadBytes($id,$pdfHash);
+  if($consentRef!==($r['preparation_authorization']['evidence_ref']??null))throw new DomainException('Referencia de entrega no coincide.');
   $p=tmiReportDeliveryPlan($r,$s['revision'],$pdfHash,$bytes,$recipient,$consentRef,$confirmed,time());
   if(isset($r['report_review']['delivery']))throw new DomainException('Preparacion ya registrada; no duplicar.');
   tmiReportDeliveryMime($r,$p,$bytes,time()); // Validate assembly, then discard message bytes.

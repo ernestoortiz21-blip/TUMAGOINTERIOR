@@ -17,7 +17,13 @@ function tmiReportReviewTransition(array $r,string $action,string $document,stri
  $state=$old['state']??'preliminary';
  if(in_array($old['delivery']['state']??null,['attempted','uncertain','smtp_accepted'],true))throw new DomainException('Intento de entrega previo; conciliacion manual requerida.');
  if($state==='delivered')throw new DomainException('Entrega registrada; revision manual');
+ if($action==='return'){
+  $reason=trim($evidence['reason']??'');
+  if(!in_array($state,['pending_review','approved','pdf_ready'],true)||($old['document']??null)!==$document||($old['revision_hash']??null)!==$hash||$reason===''||strlen($reason)>1200)throw new DomainException('Devolución no aplicable.');
+  return ['state'=>'changes_requested','document'=>$document,'revision_hash'=>$hash,'reason'=>$reason,'returned_at'=>$now];
+ }
  if($action==='submit'){
+  if($state==='changes_requested'&&($old['revision_hash']??null)===$hash)throw new DomainException('Corrige y sincroniza una nueva revisión.');
   if(($evidence['session_verified']??null)!==true||($evidence['consent_verified']??null)!==true||!is_string($evidence['source_ref']??null)||!preg_match('/^[A-Za-z0-9_-]{8,160}$/D',$evidence['source_ref']))throw new DomainException('Sesion o consentimiento no verificado');
   return ['state'=>'pending_review','document'=>$document,'revision_hash'=>$hash,'source_ref'=>$evidence['source_ref'],'submitted_at'=>$now];
  }
@@ -37,7 +43,7 @@ function tmiReportReviewStatus(array $r):?string{
  if(!tmiReportReviewEligible($r))return null;
  $s=$r['report_review']??[];
  if(($s['document']??null)!==($r['drive_job']['documents']['03']??null)||!is_string($s['revision_hash']??null)||!preg_match('/^[a-f0-9]{64}$/D',$s['revision_hash']))return null;
- return match($s['state']??null){'pending_review'=>'report_pending_review','approved'=>'report_approved','pdf_ready'=>match($s['delivery']['state']??null){'prepared_blocked'=>'report_delivery_prepared','attempted'=>'report_delivery_attempted','uncertain'=>'report_delivery_uncertain',default=>'report_pdf_ready'},'delivered'=>'report_delivered',default=>null};
+ return match($s['state']??null){'changes_requested'=>'report_changes_requested','pending_review'=>'report_pending_review','approved'=>'report_approved','pdf_ready'=>match($s['delivery']['state']??null){'prepared_blocked'=>'report_delivery_prepared','attempted'=>'report_delivery_attempted','uncertain'=>'report_delivery_uncertain',default=>'report_pdf_ready'},'delivered'=>'report_delivered',default=>null};
 }
 function tmiReportReviewSelfTest():int{
  $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'documents'=>['03'=>'report-fixture-123']]];
@@ -61,6 +67,15 @@ function tmiReportReviewSelfTest():int{
  $r['report_review']=tmiReportReviewTransition($r,'pdf',$id,$rev,$pdf,4);
  $ok(tmiReportReviewStatus($r)==='report_pdf_ready');
  $reject(fn()=>tmiReportReviewTransition($r,'deliver',$id,$rev,[],5));
+ $returned=tmiReportReviewTransition($r,'return',$id,$rev,['reason'=>'Corregir conclusión'],5);
+ $ok($returned['state']==='changes_requested'&&!isset($returned['pdf_sha256'],$returned['delivery'],$returned['approved_at']));
+ $back=$r;$back['report_review']=$returned;
+ $reject(fn()=>tmiReportReviewTransition($back,'submit',$id,$rev,$submit,6));
+ $ok(tmiReportReviewTransition($back,'submit',$id,'revision-fixture-2',$submit,6)['state']==='pending_review');
+ foreach(['attempted','uncertain','smtp_accepted'] as $attempt){
+  $back=$r;$back['report_review']['delivery']['state']=$attempt;
+  $reject(fn()=>tmiReportReviewTransition($back,'return',$id,$rev,['reason'=>'Corregir'],6));
+ }
  $new=tmiReportReviewTransition($r,'submit',$id,'revision-fixture-2',$submit,5);
  $ok($new['state']==='pending_review'&&!isset($new['approved_at'],$new['pdf_sha256']));
  $bad=$r;$bad['preparation_authorization']['withdrawn']=true;
