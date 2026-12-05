@@ -1,0 +1,15 @@
+name: Sesiones externas de Meet
+on:
+  push:
+    paths: ['gestion/**','scripts/meet-*','tests/meet-*','.github/workflows/meet-check.yml']
+  pull_request:
+    paths: ['gestion/**','scripts/meet-*','tests/meet-*','.github/workflows/meet-check.yml']
+permissions:
+  contents: read
+jobs:
+  sessions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: find gestion/meet -name '*.php' -exec php -l {} \;
+      - run: node tests/meet-discovery.cjs && php tests/meet-sessions.php
