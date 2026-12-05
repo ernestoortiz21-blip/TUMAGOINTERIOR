@@ -17,6 +17,7 @@ require_once __DIR__.'/../agenda-privada/live-ledger.php';
 require_once __DIR__.'/../agenda-privada/consent-admin.php';
 require_once __DIR__.'/../agenda-privada/consultant-dashboard.php';
 require_once __DIR__.'/revision.php';
+require_once __DIR__.'/meet/ui.php';
 function gh(string $s):string{return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function gs(mixed $v):string{return is_string($v)?$v:'';}
 function gm(int $c):string{return number_format($c/100,2,',','.').' €';}
@@ -54,6 +55,7 @@ try{
    if(!hash_equals($key,gs($_POST['key']??null)))throw new DomainException('Clave incorrecta.');
    session_regenerate_id(true);$_SESSION=['version'=>$version,'auth'=>true,'auth_at'=>time(),'last_seen'=>time(),'csrf'=>bin2hex(random_bytes(32))];ggo();
   }
+  if($auth&&str_starts_with($action,'meet_'))meetAction($action,$_POST);
   if($auth&&str_starts_with($action,'report_')){
    try{gestionReportAction($action,$_POST);}
    catch(Throwable $e){$error='No se pudo registrar la acción documental. Actualiza la revisión y comprueba el estado, el consentimiento y los datos introducidos.';}
@@ -63,7 +65,7 @@ try{
 catch(Throwable $e){$ready=false;$auth=false;$error='El acceso privado no está disponible.';}
 unset($key);
 $csrf=$ready?gs($_SESSION['csrf']??null):'';
-if($auth&&$ready){
+if($auth&&$ready&&gs($_GET['p']??null)!=='sesiones'){
  try{
   $source=DIR_PRIVATE.'/calendar-live.json';
   if(!is_file($source))throw new RuntimeException('Ledger not present');
@@ -73,7 +75,7 @@ if($auth&&$ready){
   usort($rows,fn($a,$b)=>$a['start']<=>$b['start']);$readOk=true;
  }catch(Throwable $e){$rows=[];$docs=[];$error='No se pudo leer el registro privado. No se muestran cifras estimadas.';}
 }
-$pages=['inicio'=>['⌂','Inicio'],'agenda'=>['▦','Agenda'],'consultantes'=>['♙','Consultantes'],'expedientes'=>['▤','Expedientes'],'pagos'=>['€','Pagos'],'seguimiento'=>['✓','Seguimiento'],'estadisticas'=>['▥','Estadísticas']];
+$pages=['sesiones'=>['▤','Sesiones de Meet'],'inicio'=>['⌂','Inicio'],'agenda'=>['▦','Agenda'],'consultantes'=>['♙','Consultantes'],'expedientes'=>['▤','Expedientes'],'pagos'=>['€','Pagos'],'seguimiento'=>['✓','Seguimiento'],'estadisticas'=>['▥','Estadísticas']];
 $page=gs($_GET['p']??null);if(!isset($pages[$page]))$page='inicio';
 $month=gs($_GET['mes']??null);if(!preg_match('/^20[0-9]{2}-(0[1-9]|1[0-2])$/D',$month))$month=date('Y-m');
 $day=gs($_GET['dia']??null);if(!preg_match('/^'.preg_quote($month,'/').'-[0-9]{2}$/D',$day))$day='';
@@ -102,6 +104,7 @@ $workPending=count(array_filter($docs,fn($d)=>$d['service']===SERVICES['registro
 <?php if($error!==''):?><p class="notice error" role="alert"><?=gh($error)?></p><?php endif;?>
 <?php if(!$ready):?><article class="login"><h2>Acceso no disponible</h2><p>Comprueba la configuración privada del servidor.</p></article>
 <?php elseif(!$auth):?><article class="login"><h2>Tu espacio privado</h2><p>Accede con la clave administrativa de la agenda. Los datos no se cargan hasta verificar tu identidad.</p><form method="post"><input type="hidden" name="csrf" value="<?=gh($csrf)?>"><label for="key">Clave privada</label><input id="key" name="key" type="password" required autocomplete="current-password"><p><button class="primary" name="action" value="login">Acceder</button></p></form></article>
+<?php elseif($page==='sesiones'): meetPanel($csrf); ?>
 <?php elseif(!$readOk):?><article><h2>Registro no disponible</h2><p>Consulta la agenda administrativa para revisar la configuración.</p><?php glink('Abrir administración',ga('live-admin'));?></article>
 <?php else:?>
 <p class="notice">Gestión privada · Datos del registro comercial real · No incluye Calendly ni pilotos. Las operaciones se confirman en los módulos administrativos existentes.</p>
@@ -110,7 +113,9 @@ $workPending=count(array_filter($docs,fn($d)=>$d['service']===SERVICES['registro
 <article><h2>Seguimiento</h2><div class="steps"><div>✓ Reserva recibida</div><div><?=$r['status']==='paid'?'✓':'○'?> Pago confirmado</div><div><?=isset($r['preparation_authorization'])&&tmiConsentAllows($r,['preparation'])?'✓':'○'?> Autorización de preparación registrada</div><div><?=isset($r['preparation_job']['completed_at'])?'✓':'○'?> Preliminar registrado</div><div><?=($r['appointment_status']??null)==='completed'?'✓':'○'?> Sesión realizada</div><div><?=isset($r['meet_evidence']['verified_at'])?'✓':'○'?> Notas de sesión verificadas</div><div><?=isset($r['report_sync']['registered_at'])?'✓':'○'?> Informe sincronizado para revisión</div><div><?php if($d):?><?=gh($d['work_status'])?><?php else:?>Flujo documental no registrado<?php endif;?></div></div></article>
 <h2>Gestionar encuentro</h2><div class="actions"><?php glink('Cambiar fecha / cancelar / resultado',ga('live-admin'));glink('Consultar pago / verificar devolución',ga('live-admin'));if($d&&$d['folder'])glink('Abrir expediente en Drive','https://drive.google.com/drive/folders/'.rawurlencode($d['folder']));if($d&&$d['consent_id']){glink('Consentimientos',ga('expedientes',['consent'=>$d['consent_id']]));glink('Sincronizar documentos',ga('expedientes',['sync'=>$d['consent_id']]));if($d['appointment']==='completed')glink('Vincular notas Meet',ga('expedientes',['meet_notes'=>$d['consent_id']]));}if($d&&$d['review_id'])glink('Revisar informe',gu(['p'=>'expedientes','id'=>$r['id'],'revision'=>'1']));$meet=gs($r['meet']??null);if($r['status']==='paid'&&($r['appointment_status']??'scheduled')==='scheduled'&&preg_match('~^https://meet\.google\.com/[a-z]{3}-[a-z]{4}-[a-z]{3}$~D',$meet))glink('Abrir Google Meet',$meet);?></div><p class="muted">Busca la referencia <?=gh($ref)?> en Reservas reales para ejecutar acciones. Los módulos pueden solicitar de nuevo la clave.</p>
 <?php if($d&&$d['review_id']&&gs($_GET['revision']??null)==='1'):?><article class="revision"><?php tmiReviewAdminRender($r['id'],$csrf,true);?></article><?php endif;?>
-<?php elseif($page==='inicio'):?>
+<?php elseif($page==='inicio'):
+$meetPending=meetStore(fn(&$rows)=>count(array_filter($rows,fn($s)=>$s['status']==='pending_approval')));
+if($meetPending):?><p class="notice"><a href="<?=gh(gu(['p'=>'sesiones']))?>"><?=gh((string)$meetPending)?> informe(s) de Meet pendientes de aprobación</a></p><?php endif;?>
 <h2>Resumen</h2><div class="grid"><?php foreach([['Próximas citas',(string)count($upcoming)],['Pagos pendientes',(string)count($pending)],['Cobros verificados',gm($gross)],['Expedientes por revisar',(string)$workPending]] as [$label,$value]):?><div class="tile"><small><?=gh($label)?></small><b><?=gh($value)?></b></div><?php endforeach;?></div>
 <h2>Mi espacio de trabajo</h2><div class="menu"><?php foreach($pages as $k=>[$icon,$label])if($k!=='inicio'):?><a class="button" href="<?=gh(gu(['p'=>$k]))?>"><span class="gold"><?=gh($icon)?></span><?=gh($label)?></a><?php endif;?></div><h2>Próximos encuentros</h2><?php if(!$upcoming)gempty();foreach(array_slice($upcoming,0,10) as $r)gcard($r);?>
 <?php elseif($page==='agenda'):$m=new DateTimeImmutable($month.'-01');$offset=(int)$m->format('N')-1;$prev=$m->modify('-1 month')->format('Y-m');$next=$m->modify('+1 month')->format('Y-m');?>
