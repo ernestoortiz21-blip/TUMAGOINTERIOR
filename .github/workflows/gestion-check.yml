@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'gestion/**'
+      - 'tests/gestion-revision.php'
       - 'agenda-privada/**'
       - '.github/workflows/gestion-check.yml'
   workflow_dispatch:
@@ -19,6 +20,8 @@ jobs:
         run: |
           set -euo pipefail
           php -l gestion/index.php
+          php -l gestion/revision.php
+          php tests/gestion-revision.php
           private="$(dirname "$PWD")/.tmi-reservas"
           mkdir -m 700 "$private"
           key="$(openssl rand -hex 32)"

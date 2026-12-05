@@ -102,10 +102,10 @@ function tmiReportPdfReviewedAction(string $id,string $expected,string $pdfHash,
  throw new DomainException('Reserva no encontrada.');
  });
 }
-function tmiReportPdfSendPrivate(string $bytes):never{
+function tmiReportPdfSendPrivate(string $bytes,bool $inline=false):never{
  tmiReportPdfHash($bytes);
  header('Content-Type: application/pdf');
- header('Content-Disposition: attachment; filename="Estudio-Integral-del-Diseno-del-Alma.pdf"');
+ header('Content-Disposition: '.($inline?'inline':'attachment').'; filename="Estudio-Integral-del-Diseno-del-Alma.pdf"');
  header('Content-Length: '.strlen($bytes));
  header('Cache-Control: no-store, private, max-age=0');
  header('X-Content-Type-Options: nosniff');

@@ -38,7 +38,7 @@ function tmiReviewAdminApply(array $snapshot,array $fresh,string $action,array $
 }
 function tmiReviewAdminSave(string $id,string $action,string $expected,array $evidence):void{
  tmiReviewAdminRequire();
- if(!in_array($action,['submit','approve'],true)||!preg_match('/^[a-f0-9]{64}$/D',$expected))throw new DomainException('Accion no permitida.');
+ if(!in_array($action,['submit','approve','return'],true)||!preg_match('/^[a-f0-9]{64}$/D',$expected))throw new DomainException('Accion no permitida.');
  $snap=tmiReviewAdminRead($id);
  if(!hash_equals($snap['hash'],$expected))throw new DomainException('El documento ha cambiado; abre de nuevo la revision.');
  tmiLiveLedgerStore(function(array &$rows)use($id,$action,$snap,$evidence){
@@ -46,43 +46,52 @@ function tmiReviewAdminSave(string $id,string $action,string $expected,array $ev
   throw new DomainException('Reserva no encontrada.');
  });
 }
-function tmiReviewAdminRender(string $id,string $csrf):void{
+function tmiReviewAdminRender(string $id,string $csrf,bool $gestion=false):void{
  tmiReviewAdminRequire();
- echo '<section class="admin"><h2>Revision del informe</h2><p>No se enviaran correos desde esta pantalla.</p>';
+ echo '<section class="admin"><h2>Revisión del informe</h2><p>La entrega requiere autorización individual.</p>';
  try{
- $s=tmiReviewAdminRead($id);$old=$s['record'];$same=($old['revision_hash']??null)===$s['hash'];
+ tmiReviewAdminRenderSnapshot(tmiReviewAdminRead($id),$csrf,$gestion);
+ }catch(Throwable $e){echo '<p>No se pudo verificar el informe privado y su autorizacion. Revisa el expediente o la conexion Drive.</p>';}
+ echo '<p><a href="'.($gestion?'/gestion/index.php?p=expedientes':'?step=expedientes').'">Volver a expedientes</a></p></section>';
+}
+function tmiReviewAdminRenderSnapshot(array $s,string $csrf,bool $gestion):void{
+ $id=$s['id'];
+ $old=$s['record'];$same=($old['revision_hash']??null)===$s['hash'];
  echo '<p><a target="_blank" rel="noopener noreferrer" href="https://docs.google.com/document/d/'.rawurlencode($s['document']).'/edit">Abrir informe en Google Docs</a></p>';
  echo '<p>Version consultada: '.tmiPreviewH(substr($s['hash'],0,12)).'</p>';
  if(!$same&&isset($old['revision_hash']))echo '<p>El informe ha cambiado. La aprobacion anterior no es aplicable.</p>';
- if(in_array($old['delivery']['state']??null,['attempted','uncertain'],true)){echo '<p>Intento de entrega previo. Conciliacion manual requerida; no reenviar.</p></section>';return;}
- if(($old['state']??null)==='delivered'){echo '<p>Entrega registrada; no se permite repetir.</p></section>';return;}
+ if(in_array($old['delivery']['state']??null,['attempted','uncertain','smtp_accepted'],true)){echo '<p>Intento de entrega previo. Conciliacion manual requerida; no reenviar.</p>';return;}
+ if(($old['state']??null)==='delivered'){echo '<p>Entrega registrada; no se permite repetir.</p>';return;}
+ $target=$gestion?'/gestion/index.php?p=expedientes&amp;id='.rawurlencode($id).'&amp;revision=1':'?step=expedientes';
+ if($gestion&&$same&&in_array($old['state']??null,['pending_review','approved','pdf_ready'],true)){
+  echo '<details><summary>Devolver para correcciones</summary><form method="post" action="'.$target.'"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'"><label>Correcciones necesarias<textarea name="reason" maxlength="300" required></textarea></label><button name="action" value="report_return">Registrar devolución</button></form></details>';
+ }
+ if($same&&($old['state']??null)==='changes_requested'){echo '<p>Corrige el informe y sincroniza una nueva versión antes de presentarlo.</p><p>'.tmiPreviewH($old['reason']??'').'</p>';return;}
  $action=$same&&($old['state']??null)==='pending_review'?'approve':'submit';
  if($same&&in_array($old['state']??null,['approved','pdf_ready'],true)){
  echo '<p>Aprobacion vigente en la version consultada. Envio bloqueado.</p>';
  if(isset($old['pdf_export']['pdf_sha256'])&&is_string($old['pdf_export']['pdf_sha256'])&&preg_match('/^[a-f0-9]{64}$/D',$old['pdf_export']['pdf_sha256'])){
  $pdfHash=$old['pdf_export']['pdf_sha256'];
  $hidden='<input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'"><input type="hidden" name="pdf_hash" value="'.tmiPreviewH($pdfHash).'">';
- echo '<p>PDF registrado · huella '.tmiPreviewH(substr($pdfHash,0,12)).'</p><form method="post" action="?step=expedientes">'.$hidden.'<button name="action" value="report_pdf_download">Descargar PDF privado</button></form>';
- if(($old['state']??null)==='approved')echo '<form method="post" action="?step=expedientes">'.$hidden.'<label><input type="checkbox" name="visual_checked" value="1" required> He revisado todas las paginas, el emblema, los datos, las oraciones y la maquetacion de este PDF exacto.</label><button name="action" value="report_pdf_visual_approve">Aprobar PDF visualmente</button></form>';
+ echo '<p>PDF registrado · huella '.tmiPreviewH(substr($pdfHash,0,12)).'</p><form method="post" action="'.$target.'">'.$hidden.'<button '.($gestion?'formtarget="_blank"':'').' name="action" value="report_pdf_download">'.($gestion?'Previsualizar PDF':'Descargar PDF privado').'</button></form>';
+ if(($old['state']??null)==='approved')echo '<form method="post" action="'.$target.'">'.$hidden.'<label><input type="checkbox" name="visual_checked" value="1" required> He revisado todas las paginas, el emblema, los datos, las oraciones y la maquetacion de este PDF exacto.</label><button name="action" value="report_pdf_visual_approve">Aprobar PDF visualmente</button></form>';
  else{
  echo '<p>PDF aprobado visualmente. Envio real bloqueado.</p>';
  if(($old['delivery']['state']??null)==='prepared_blocked')echo '<p>Correo preparado y registrado. No enviado.</p>';
- else echo '<form method="post" action="?step=expedientes">'.$hidden.'<label>Correo autorizado del consultante<input class="field" type="email" name="recipient" maxlength="254" required autocomplete="off"></label><label>Referencia del consentimiento de entrega<input class="field" name="delivery_consent_ref" minlength="8" maxlength="160" pattern="[A-Za-z0-9_-]+" required></label><label><input type="checkbox" name="delivery_confirmed" value="1" required> Confirmo el destinatario, la autorizacion vigente para recibir el PDF por correo y el archivo aprobado. Solo preparar, no enviar.</label><button name="action" value="report_delivery_prepare">Preparar correo de entrega</button></form>';
+ else echo '<form method="post" action="'.$target.'">'.$hidden.'<label>Correo autorizado del consultante<input class="field" type="email" name="recipient" maxlength="254" required autocomplete="off"></label><label>Referencia del consentimiento de entrega<input class="field" name="delivery_consent_ref" minlength="8" maxlength="160" pattern="[A-Za-z0-9_-]+" required></label><label><input type="checkbox" name="delivery_confirmed" value="1" required> Confirmo el destinatario, la autorizacion vigente para recibir el PDF por correo y el archivo aprobado. Solo preparar, no enviar.</label><button name="action" value="report_delivery_prepare">Autorizar la entrega de este PDF</button></form>';
  }
  }
  if(($old['state']??null)==='approved'){
  if(isset($old['pdf_export']))echo '<p>Exportacion registrada; comprueba el archivo antes de aprobar.</p>';
- else echo '<form method="post" action="?step=expedientes"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'"><button name="action" value="report_pdf_export">Generar PDF aprobado</button></form>';
+ else echo '<form method="post" action="'.$target.'"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'"><button name="action" value="report_pdf_export">Generar PDF aprobado</button></form>';
  }
  }
  else{
- echo '<form method="post" action="?step=expedientes"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'">';
+ echo '<form method="post" action="'.$target.'"><input type="hidden" name="csrf" value="'.tmiPreviewH($csrf).'"><input type="hidden" name="id" value="'.tmiPreviewH($id).'"><input type="hidden" name="review_hash" value="'.tmiPreviewH($s['hash']).'">';
  if($action==='submit')echo '<label>Referencia de la fuente autorizada<input class="field" name="source_ref" required minlength="8" maxlength="160" pattern="[A-Za-z0-9_-]+"></label><label><input type="checkbox" name="session_verified" value="1" required> He comprobado la fuente de sesion y su autorizacion especifica.</label><label><input type="checkbox" name="consent_verified" value="1" required> He verificado el consentimiento vigente para el tratamiento de la sesion y sus datos.</label><button name="action" value="report_submit">Presentar a revision</button>';
  else echo '<label><input type="checkbox" name="quality_checked" value="1" required> He comprobado identidad, diez apartados, fidelidad a la sesion, dos oraciones, seis afirmaciones, confidencialidad y ausencia de diagnosticos.</label><label><input type="checkbox" name="reader_confirmed" value="1" required> Apruebo el contenido de esta version concreta del informe.</label><button name="action" value="report_approve">Registrar aprobacion</button>';
  echo '</form>';
  }
- }catch(Throwable $e){echo '<p>No se pudo verificar el informe privado y su autorizacion. Revisa el expediente o la conexion Drive.</p>';}
- echo '<p><a href="?step=expedientes">Volver a expedientes</a></p></section>';
 }
 function tmiReviewAdminSelfTest():int{
  $r=['id'=>str_repeat('a',24),'environment'=>'live','status'=>'paid','checkout_channel'=>'commercial','service'=>'registros','appointment_status'=>'completed','drive_job'=>['completed_at'=>1,'folder'=>'folder-fixture-123','documents'=>['03'=>'report-fixture-123']]];
