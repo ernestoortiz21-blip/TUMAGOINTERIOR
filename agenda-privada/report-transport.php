@@ -19,15 +19,25 @@ function tmiReportTransportFinish(array $d,string $key,bool $accepted,int $now):
  $d['state']=$accepted?'smtp_accepted':'uncertain';$d['finished_at']=$now;
  return $d;
 }
+// The copy is SMTP-envelope only; never expose an administrator's address in MIME headers.
+function tmiReportTransportRecipients(string $recipient,array $cfg):array{
+ $valid=static fn(string $address):bool=>strlen($address)<=254&&filter_var($address,FILTER_VALIDATE_EMAIL)!==false&&!preg_match('/[\r\n\x00<>]/',$address);
+ if(!$valid($recipient))throw new DomainException('Destinatario documental no valido.');
+ $bcc=$cfg['report_delivery_bcc']??null;
+ if($bcc===null)return ['<'.$recipient.'>'];
+ if(!is_string($bcc)||!$valid($bcc))throw new DomainException('Copia documental no valida.');
+ return strcasecmp($recipient,$bcc)===0?['<'.$recipient.'>']:['<'.$recipient.'>','<'.$bcc.'>'];
+}
 function tmiReportTransportSmtp(array $cfg,array $payload):bool{
  tmiReportTransportPermit();
  if(($cfg['report_delivery_enabled']??false)!==true||($cfg['username']??null)!=='tumagointerior@tumagointerior.es'||!is_string($cfg['password']??null)||$cfg['password']==='')throw new DomainException('SMTP documental desactivado.');
  $recipient=$payload['recipient']??'';$body=$payload['body']??'';
  if(!is_string($recipient)||!filter_var($recipient,FILTER_VALIDATE_EMAIL)||preg_match('/[\r\n\x00<>]/',$recipient)||!is_string($body)||$body===''||strlen($body)>15000000)throw new DomainException('Mensaje no valido.');
+ $envelope=tmiReportTransportRecipients($recipient,$cfg);
  $sender='tumagointerior@tumagointerior.es';$offset=0;
  $ch=curl_init('smtps://smtp.hostinger.com:465');if(!$ch)return false;
  try{
- if(!curl_setopt_array($ch,[CURLOPT_USERNAME=>$sender,CURLOPT_PASSWORD=>$cfg['password'],CURLOPT_MAIL_FROM=>'<'.$sender.'>',CURLOPT_MAIL_RCPT=>['<'.$recipient.'>'],CURLOPT_UPLOAD=>true,CURLOPT_READFUNCTION=>function($ch,$fd,$length)use($body,&$offset){$part=substr($body,$offset,$length);$offset+=strlen($part);return $part;},CURLOPT_INFILESIZE=>strlen($body),CURLOPT_RETURNTRANSFER=>true,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>40,CURLOPT_FOLLOWLOCATION=>false]))return false;
+ if(!curl_setopt_array($ch,[CURLOPT_USERNAME=>$sender,CURLOPT_PASSWORD=>$cfg['password'],CURLOPT_MAIL_FROM=>'<'.$sender.'>',CURLOPT_MAIL_RCPT=>$envelope,CURLOPT_UPLOAD=>true,CURLOPT_READFUNCTION=>function($ch,$fd,$length)use($body,&$offset){$part=substr($body,$offset,$length);$offset+=strlen($part);return $part;},CURLOPT_INFILESIZE=>strlen($body),CURLOPT_RETURNTRANSFER=>true,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>40,CURLOPT_FOLLOWLOCATION=>false]))return false;
  $result=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
  return $result!==false&&$status>=200&&$status<300;
  }finally{curl_close($ch);}
@@ -52,5 +62,12 @@ function tmiReportTransportSelfTest():int{
  $reject(fn()=>tmiReportTransportClaim($r,'revision-fixture-2',$bytes,2));
  $bad=$r;$bad['preparation_authorization']['withdrawn']=true;$reject(fn()=>tmiReportTransportClaim($bad,$rev,$bytes,2));
  $bad=$r;$bad['consultant']['email']='other@tumagointerior.es';$reject(fn()=>tmiReportTransportClaim($bad,$rev,$bytes,2));
+ $copy='owner@example.test';$main='recipient@example.test';
+ $ok(tmiReportTransportRecipients($main,[])===['<'.$main.'>']);
+ $ok(tmiReportTransportRecipients($main,['report_delivery_bcc'=>$copy])===['<'.$main.'>','<'.$copy.'>']);
+ $ok(tmiReportTransportRecipients(strtoupper($copy),['report_delivery_bcc'=>$copy])===['<'.strtoupper($copy).'>']);
+ $ok(!str_contains($claim['payload']['body'],$copy)&&!preg_match('/^Bcc:/mi',$claim['payload']['body']));
+ foreach(["a@example.test\r\nCc: b@example.test",'not-an-address',['unexpected']] as $invalid)
+  $reject(fn()=>tmiReportTransportRecipients($main,['report_delivery_bcc'=>$invalid]));
  return $n;
 }
