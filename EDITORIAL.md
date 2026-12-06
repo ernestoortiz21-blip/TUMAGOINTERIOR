@@ -1,6 +1,7 @@
 # Guía editorial y SEO · Tu Mago Interior
 
-- Voz casual, humana, clara; evitar jerga, promesas y fórmulas repetitivas.
+- Voz en primera persona, sencilla, humana, cercana y personal. Mostrar la magia en la vida cotidiana, sin exceso de hermetismo. Acompañar al lector a reconocer su poder interior y decidir libremente. Evitar jerga, dogmas, superioridad, promesas y fórmulas repetitivas. Inspirarse en el proceso de aprendizaje y autoconocimiento compartido por el fundador, sin inventar experiencias ni publicar detalles privados.
+- Prioridad SEO: tarot, registros akáshicos y Tu Mago Interior (también tumagointerior). Integrar los términos de forma natural; no priorizar el nombre personal.
 - Plantear problema cotidiano, desarrollar con fuentes de Biblioteca Mundo Feérico (principal) o Biblioteca Mágica, aplicar una enseñanza práctica y concluir con orientación y libre albedrío.
 - Consultar el texto real antes de escribir. Distinguir doctrina, interpretación editorial y evidencia científica. No inventar páginas, autores, citas ni experiencias personales. Citar autor, obra, edición, capítulo y página si verificable. No publicar enlaces privados a la biblioteca.
 - 600–1000 palabras orientativas, sin relleno. Sin diagnóstico ni promesas de salud, dinero o predicción.
