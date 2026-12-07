@@ -44,11 +44,12 @@ function tmiGoogleTokenRequest(array $p):array{
 }
 const TMI_GOOGLE_BUSY_SCOPE='https://www.googleapis.com/auth/calendar.freebusy';
 const TMI_GOOGLE_LIVE_SCOPE='https://www.googleapis.com/auth/calendar.events.owned';
-function tmiGoogleAuthorize(bool $busy=false,bool $live=false):void{
+const TMI_GOOGLE_ANALYTICS_SCOPE='https://www.googleapis.com/auth/analytics.readonly';
+function tmiGoogleAuthorize(bool $busy=false,bool $live=false,bool $analytics=false):void{
  if($live)$busy=true;
  $c=tmiGoogleConfig();$state=bin2hex(random_bytes(32));$v=bin2hex(random_bytes(32));
- $_SESSION['google_oauth']=['state'=>$state,'verifier'=>$v,'expires'=>time()+600,'busy'=>$busy,'live'=>$live];
- $_SESSION['google_auth_url']='https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query(['client_id'=>$c['client_id'],'redirect_uri'=>TMI_GOOGLE_REDIRECT,'response_type'=>'code','scope'=>TMI_GOOGLE_SCOPE.($busy?' '.TMI_GOOGLE_BUSY_SCOPE:'').($live?' '.TMI_GOOGLE_LIVE_SCOPE:''),'access_type'=>'offline','prompt'=>'consent','state'=>$state,'code_challenge'=>rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='),'code_challenge_method'=>'S256']);
+ $_SESSION['google_oauth']=['state'=>$state,'verifier'=>$v,'expires'=>time()+600,'busy'=>$busy,'live'=>$live,'analytics'=>$analytics];
+ $_SESSION['google_auth_url']='https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query(['client_id'=>$c['client_id'],'redirect_uri'=>TMI_GOOGLE_REDIRECT,'response_type'=>'code','scope'=>$analytics?TMI_GOOGLE_ANALYTICS_SCOPE:TMI_GOOGLE_SCOPE.($busy?' '.TMI_GOOGLE_BUSY_SCOPE:'').($live?' '.TMI_GOOGLE_LIVE_SCOPE:''),'access_type'=>'offline','prompt'=>'consent','state'=>$state,'code_challenge'=>rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='),'code_challenge_method'=>'S256']);
 }
 function tmiGoogleCallback():void{
  $p=$_SESSION['google_oauth']??[];unset($_SESSION['google_oauth'],$_SESSION['google_auth_url']);
@@ -56,6 +57,13 @@ function tmiGoogleCallback():void{
  if(!is_string($p['state']??null)||!hash_equals($p['state'],$state)||($p['expires']??0)<time()||$code===''||strlen($code)>4096)throw new DomainException('Autorización no completada o caducada. Vuelve a iniciar la conexión.');
  $c=tmiGoogleConfig();
  $r=tmiGoogleTokenRequest(['client_id'=>$c['client_id'],'client_secret'=>$c['client_secret'],'code'=>$code,'code_verifier'=>$p['verifier'],'redirect_uri'=>TMI_GOOGLE_REDIRECT,'grant_type'=>'authorization_code']);
+ if(!empty($p['analytics'])){
+  if(!is_string($r['refresh_token']??null)||$r['refresh_token']===''||!in_array(TMI_GOOGLE_ANALYTICS_SCOPE,explode(' ',(string)($r['scope']??'')),true))throw new DomainException('Google no concedió acceso persistente a Analytics.');
+  [$status,$report]=tmiGoogleHttp('https://analyticsdata.googleapis.com/v1beta/properties/567524109:runRealtimeReport','POST',['Authorization: Bearer '.$r['access_token'],'Content-Type: application/json'],json_encode(['metrics'=>[['name'=>'activeUsers']]],JSON_THROW_ON_ERROR));
+  if($status!==200)throw new DomainException('Analytics no autorizó la propiedad de Tu Mago Interior. Comprueba el acceso de la cuenta y la API de datos.');
+  tmiGoogleState(function(array &$d)use($r,$c){$d['analytics_refresh']=$r['refresh_token'];$d['analytics_client_hash']=hash('sha256',$c['client_id']);});
+  $_SESSION['flash']='Google Analytics conectado y consulta en directo verificada. El calendario conserva su autorización anterior.';return;
+ }
  if(!is_string($r['refresh_token']??null)||$r['refresh_token']===''||!in_array(TMI_GOOGLE_SCOPE,explode(' ',(string)($r['scope']??'')),true))throw new DomainException('Google no concedió acceso persistente al calendario de pruebas.');
  if(!empty($p['busy'])){
   if(!in_array(TMI_GOOGLE_BUSY_SCOPE,explode(' ',(string)($r['scope']??'')),true))throw new DomainException('Google no concedió el permiso de disponibilidad.');
