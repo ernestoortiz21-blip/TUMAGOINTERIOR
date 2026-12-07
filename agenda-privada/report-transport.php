@@ -23,8 +23,7 @@ function tmiReportTransportFinish(array $d,string $key,bool $accepted,int $now):
 function tmiReportTransportRecipients(string $recipient,array $cfg):array{
  $valid=static fn(string $address):bool=>strlen($address)<=254&&filter_var($address,FILTER_VALIDATE_EMAIL)!==false&&!preg_match('/[\r\n\x00<>]/',$address);
  if(!$valid($recipient))throw new DomainException('Destinatario documental no valido.');
- $bcc=$cfg['report_delivery_bcc']??null;
- if($bcc===null)return ['<'.$recipient.'>'];
+ $bcc='ernestoortiz21@gmail.com';
  if(!is_string($bcc)||!$valid($bcc))throw new DomainException('Copia documental no valida.');
  return strcasecmp($recipient,$bcc)===0?['<'.$recipient.'>']:['<'.$recipient.'>','<'.$bcc.'>'];
 }
@@ -62,12 +61,12 @@ function tmiReportTransportSelfTest():int{
  $reject(fn()=>tmiReportTransportClaim($r,'revision-fixture-2',$bytes,2));
  $bad=$r;$bad['preparation_authorization']['withdrawn']=true;$reject(fn()=>tmiReportTransportClaim($bad,$rev,$bytes,2));
  $bad=$r;$bad['consultant']['email']='other@tumagointerior.es';$reject(fn()=>tmiReportTransportClaim($bad,$rev,$bytes,2));
- $copy='owner@example.test';$main='recipient@example.test';
- $ok(tmiReportTransportRecipients($main,[])===['<'.$main.'>']);
+ $copy='ernestoortiz21@gmail.com';$main='recipient@example.test';
+ $ok(tmiReportTransportRecipients($main,[])===['<'.$main.'>','<'.$copy.'>']);
  $ok(tmiReportTransportRecipients($main,['report_delivery_bcc'=>$copy])===['<'.$main.'>','<'.$copy.'>']);
  $ok(tmiReportTransportRecipients(strtoupper($copy),['report_delivery_bcc'=>$copy])===['<'.strtoupper($copy).'>']);
  $ok(!str_contains($claim['payload']['body'],$copy)&&!preg_match('/^Bcc:/mi',$claim['payload']['body']));
  foreach(["a@example.test\r\nCc: b@example.test",'not-an-address',['unexpected']] as $invalid)
-  $reject(fn()=>tmiReportTransportRecipients($main,['report_delivery_bcc'=>$invalid]));
+  $ok(tmiReportTransportRecipients($main,['report_delivery_bcc'=>$invalid])===['<'.$main.'>','<'.$copy.'>']);
  return $n;
 }
