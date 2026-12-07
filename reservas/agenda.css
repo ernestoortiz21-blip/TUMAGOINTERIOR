@@ -61,3 +61,19 @@ body.embedded-agenda{background:transparent}
 }
 @media(max-width:340px){.embedded-agenda .calendar-layout{gap:6px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.embedded-agenda .weekday{font-size:.44rem}.embedded-agenda .day-button{min-height:29px}}
 @media(max-width:650px) and (max-height:480px){.embedded-agenda .day-button{min-height:27px}.embedded-agenda .calendar-layout h3{margin:3px 0}.embedded-agenda .time-list{max-height:clamp(85px,calc(100dvh - 155px),270px)}.embedded-agenda .summary{padding:4px 8px}}
+
+/* Give the month more horizontal space; the hour is the main label. */
+@media(max-width:650px){
+ .embedded-agenda .calendar-layout{grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:8px}
+ .embedded-agenda .month-grid{gap:3px}
+ .embedded-agenda .weekday{font-size:.58rem}
+ .embedded-agenda .day-button{font-size:.85rem;min-height:36px}
+ .embedded-agenda .month-nav strong{font-size:.88rem}
+ .embedded-agenda .time-list{gap:4px}
+ .embedded-agenda .time-list .choice{min-height:26px;padding:3px 2px;border-radius:6px;line-height:1.15;position:relative}
+ .embedded-agenda .slot-hour{font-size:.76rem;white-space:nowrap}
+ .embedded-agenda .time-list .choice .slot-zone{font-size:.52rem;line-height:1.1}
+ .embedded-agenda .continue-button{min-height:34px;font-size:.7rem;padding:4px 2px}
+}
+@media(max-width:340px){.embedded-agenda .calendar-layout{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:5px}.embedded-agenda .month-grid{gap:2px}.embedded-agenda .weekday{font-size:.49rem}.embedded-agenda .day-button{min-height:31px}}
+@media(max-width:650px) and (max-height:480px){.embedded-agenda .day-button{min-height:29px}}
