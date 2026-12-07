@@ -50,9 +50,14 @@ function tmiHistorySync(string $id):array{
  require_once __DIR__.'/../agenda-privada/drive-resource-store.php';
  require_once __DIR__.'/../agenda-privada/google-docs.php';
  $saved=tmiDriveResourceStore();$parent=tmiDriveId($saved['resources']['parent']??'');
- $e=tmiHistoryServerEvidence($id);
+ $e=tmiHistoryServerEvidence($id);$replaceEmpty=null;
  if($e!==null){
   $h=$e['history'];$receipt=$e['receipt'];$folder=$e['folder'];$notes=$e['notes'];$pdf=$e['pdf'];
+  $prior=$e['previous_empty_folder']??null;
+  if($prior!==null){
+   if(!is_array($prior)||($prior['empty_verified']??null)!==true||!tmiHistoryPrivate($prior,'application/vnd.google-apps.folder')||($prior['parents']??null)!==[$parent])throw new DomainException('Carpeta anterior no verificada.');
+   $replaceEmpty=tmiDriveId($prior['id']??'');
+  }
  }else{
  $token=tmiDriveAccess();
  $fields='id,name,mimeType,parents,trashed,shared,driveId,ownedByMe,sha256Checksum';
@@ -70,10 +75,14 @@ function tmiHistorySync(string $id):array{
  $notes=$get($h['notes']??'');$pdf=$get($h['pdf']??'');
  }
  if(!tmiHistoryValidate($r,$h,$receipt,$folder,$notes,$pdf,$parent))throw new DomainException('Evidencias históricas no confirmadas.');
- return manualStore(function(array &$rows)use($r,$h,$receipt){foreach($rows as &$fresh)if($fresh['id']===$r['id']){
+ return manualStore(function(array &$rows)use($r,$h,$receipt,$replaceEmpty){foreach($rows as &$fresh)if($fresh['id']===$r['id']){
  if(isset($fresh['manual_workflow']['history_receipt']))return ['status'=>'already_registered'];
- if($fresh!==$r||(isset($fresh['report_review'])||isset($fresh['report_sync']))||(!empty($fresh['drive_job']['folder'])&&$fresh['drive_job']['folder']!==$h['folder']))throw new DomainException('Expediente cambiado; no se sobreescribe.');
+ $previous=$fresh['drive_job']['folder']??'';
+ $relink=!empty($previous)&&$previous!==$h['folder'];
+ if($fresh!==$r||isset($fresh['report_review'])||isset($fresh['report_sync'])||
+   ($relink&&($previous!==$replaceEmpty||!empty($fresh['drive_job']['documents'])||!empty($fresh['manual_workflow'])||!empty($fresh['document_handoff']))))throw new DomainException('Expediente cambiado; no se sobreescribe.');
  $w=$fresh['manual_workflow']??[];foreach($h['stages'] as $s)$w[$s]=['at'=>time(),'source'=>'historical_receipt'];
+ if($relink)$w['previous_folder']=$previous;
  $w['history_receipt']=$receipt['id'];$w['notes_id']=$h['notes'];$w['report_id']=$h['pdf'];$w['mail_ref']=$h['sent_ref'];$w['approval_ref']=$h['approval_ref'];$w['sender']=$h['sender'];$w['pdf_sha256']=$h['pdf_sha256'];
  $fresh['manual_workflow']=$w;$fresh['drive_job']['folder']=$h['folder'];
  if(($fresh['appointment_status']??'scheduled')==='scheduled')$fresh['appointment_status']='completed';
@@ -99,7 +108,7 @@ function tmiHistoryServerQueue():array{
    if(tmiHistoryServerEvidence($m[1])===null)continue;
    $out=tmiHistorySync($m[1]);
    if(($out['status']??null)==='registered')$sum['registered']++;
-  }catch(Throwable $e){$sum['blocked']++;$sum['reason']=match($e->getMessage()){'Evidencia local no privada.'=>'private_file','Formato histórico inválido.','Evidencia local inválida.','Evidencia local incompleta.'=>'receipt_format','Vuelve a validar los recursos.'=>'drive_configuration','Evidencias históricas no confirmadas.'=>'evidence_binding','Expediente cambiado; no se sobreescribe.'=>'case_conflict',default=>$e instanceof JsonException?'receipt_json':'dependency_or_storage'};}
+  }catch(Throwable $e){$sum['blocked']++;$sum['reason']=match($e->getMessage()){'Evidencia local no privada.'=>'private_file','Formato histórico inválido.','Evidencia local inválida.','Evidencia local incompleta.'=>'receipt_format','Vuelve a validar los recursos.'=>'drive_configuration','Carpeta anterior no verificada.'=>'previous_folder_not_verified','Evidencias históricas no confirmadas.'=>'evidence_binding','Expediente cambiado; no se sobreescribe.'=>'case_conflict',default=>$e instanceof JsonException?'receipt_json':'dependency_or_storage'};}
  }
  return $sum;
 }
