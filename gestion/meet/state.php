@@ -37,11 +37,11 @@ function meetDiscover(array &$rows,array $f):bool {
     if (!is_string($version)||strtotime($version)===false) throw new DomainException('Versión ausente');
     preg_match('/\b([a-z]{3}-[a-z]{4}-[a-z]{3})\b/i',$f['name'],$m);
     if (
-        !preg_match('/transcri(?:pt|p[cç]|pci)/iu',$f['name'])) return false;
+        !preg_match('/transcri(?:pt|p[cç]|pci)|notas de gemini|notes by gemini|gemini notes/iu',$f['name'])) return false;
     if (isset($rows[$id]) && ($rows[$id]['version']===$version||$rows[$id]['status']==='excluded')) return false;
-    preg_match('/\b(20[0-9]{2}-[0-9]{2}-[0-9]{2})\b/',$f['name'],$date);
+    preg_match('~\b(20[0-9]{2})[-/]([0-9]{2})[-/]([0-9]{2})\b~',$f['name'],$date);
     if(isset($rows[$id]) && strtotime($version)<strtotime($rows[$id]['version']))return false;
-    $rows[$id]=['meeting_date'=>$date[1]??null,'id'=>$id,'code'=>isset($m[1])?strtolower($m[1]):'Meet '.substr(hash('sha256',$id),0,8),'version'=>$version,'status'=>'pending','category'=>'revision',
+    $rows[$id]=['meeting_date'=>isset($date[3])?implode('-',array_slice($date,1,3)):null,'id'=>$id,'code'=>isset($m[1])?strtolower($m[1]):'Meet '.substr(hash('sha256',$id),0,8),'version'=>$version,'status'=>'pending','category'=>'revision',
         'case'=>$rows[$id]['case']??null,'detected'=>time()];
     return true;
 }
