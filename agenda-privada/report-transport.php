@@ -46,6 +46,7 @@ function tmiReportTransportSelfTest():int{
  $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true,'delivery'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
  $rev='revision-fixture-1';$bytes="%PDF-1.4\nfixture\n%%EOF\n";$hash=tmiReportPdfHash($bytes);$rh=tmiReportReviewRevision($rev);
  $r['report_review']=['state'=>'pdf_ready','document'=>'report-fixture-123','revision_hash'=>$rh,'pdf_sha256'=>$hash,'pdf_export'=>['revision_hash'=>$rh,'pdf_sha256'=>$hash,'size'=>strlen($bytes)]];
+ $r['report_review']['brand_approval']=tmiDocumentBrandAttestation($hash,true,1);
  $r['report_review']['delivery']=tmiReportDeliveryPlan($r,$rev,$hash,$bytes,$r['consultant']['email'],'FIXTURE-DELIVERY',true,1);
  $n=0;$ok=function(bool $v)use(&$n){if(!$v)throw new LogicException('Transport test');$n++;};
  $reject=function(callable $f)use(&$n){try{$f();}catch(DomainException $e){$n++;return;}throw new LogicException('Unsafe transport accepted');};
