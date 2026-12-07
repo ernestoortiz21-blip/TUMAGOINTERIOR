@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Draft adapter; not loaded by the production controller.
 if (!defined('DIR_PRIVATE')) { http_response_code(404); exit; }
+require_once __DIR__.'/document-cases.php';
 function tmiDriveRequest(string $token, string $method, string $path, ?array $body=null): array {
     if (!preg_match('/^[A-Za-z0-9._~+\/-]+$/D',$token) || !in_array($method,['GET','POST'],true) || !str_starts_with($path,'/files') || preg_match('/[\r\n]/',$path)) throw new DomainException('Solicitud Drive inválida.');
     $ch=curl_init('https://www.googleapis.com/drive/v3'.$path);
@@ -22,7 +23,7 @@ function tmiDriveId(string $id): string {
     return $id;
 }
 function tmiDriveExpedientKey(array $r): string {
-    if (($r['environment']??null)!=='live'||($r['status']??null)!=='paid'||($r['appointment_status']??'scheduled')!=='scheduled'||!is_string($r['capture']??null)||!preg_match('/^[A-Z0-9]{8,40}$/D',$r['capture'])||!is_string($r['id']??null)||!preg_match('/^[a-f0-9]{24}$/D',$r['id'])) throw new DomainException('Reserva pagada y vigente requerida.');
+    if (($r['environment']??null)!=='live'||($r['status']??null)!=='paid'||($r['appointment_status']??'scheduled')!=='scheduled'||(!tmiDocumentManualPaid($r)&&(!is_string($r['capture']??null)||!preg_match('/^[A-Z0-9]{8,40}$/D',$r['capture'])))||!is_string($r['id']??null)||!preg_match('/^[a-f0-9]{24}$/D',$r['id'])) throw new DomainException('Reserva pagada y vigente requerida.');
     return 'TMI-'.$r['id'];
 }
 function tmiDriveFolderPayload(array $r,string $parent): array {
