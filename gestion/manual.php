@@ -52,7 +52,7 @@ function manualCalendarImport(array $commercial):int{
   foreach($data['items'] as $ev)$events[]=$ev;
   $page=is_string($data['nextPageToken']??null)?$data['nextPageToken']:'';
  }while($page!==''&&++$pages<10);
- return manualStore(function(array &$rows)use($events,$commercial){
+ $count=manualStore(function(array &$rows)use($events,$commercial){
   $n=0;
   foreach($events as $ev){
    if(($ev['status']??'')!=='confirmed'||($ev['organizer']['self']??false)!==true)continue;
@@ -74,4 +74,8 @@ function manualCalendarImport(array $commercial):int{
   }
   return $n;
  });
+ // Discover attached meeting documents for existing and newly imported manual cases.
+ $cases=manualStore(fn(array &$rows)=>$rows);$byEvent=[];foreach($cases as $case)if(!empty($case['google_event']))$byEvent[$case['google_event']]=$case;
+ foreach($events as $ev){$case=$byEvent[$ev['id']??'']??null;if(!$case)continue;foreach($ev['attachments']??[] as $att)if(is_array($att))meetDiscoverCalendarAttachment($case,$ev,$att);}
+ return $count;
 }
