@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Delivery is independent of commercial booking; explicit private configuration and human approval remain mandatory.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiReportTransportClaim')){http_response_code(404);exit;}
 // All release modes require a cutoff, so previously staged mail never starts by accident.
+require_once __DIR__.'/document-cases.php';
 function tmiReportQueueReleasePolicy(array $data,int $now):?array{
  if(($data['enabled']??false)!==true||!is_int($data['approved_after']??null)||$data['approved_after']<1||$data['approved_after']>$now)return null;
  $mode=$data['mode']??null;
@@ -49,11 +50,11 @@ function tmiReportQueueRun():array{
  if($release===null)return ['status'=>'blocked'];
  $cfg=tmiConfirmationSmtpConfig();
  if(($cfg['report_delivery_enabled']??false)!==true)return ['status'=>'blocked'];
- $r=tmiLiveLedgerStore(function(array &$rows)use($release){foreach($rows as $r)if(tmiReportQueueEligible($r)&&tmiReportQueueMatchesRelease($r,$release))return $r;return null;});
+ $r=tmiDocumentCaseStore(function(array &$rows)use($release){foreach($rows as $r)if(tmiReportQueueEligible($r)&&tmiReportQueueMatchesRelease($r,$release))return $r;return null;});
  if($r===null)return ['status'=>'empty'];
  $id=$r['id'];$token=tmiDriveAccess();
  $revision=tmiReportQueueRevision($r,$token);
- $claim=tmiLiveLedgerStore(function(array &$rows)use($r,$id,$revision,$release){
+ $claim=tmiDocumentCaseStore(function(array &$rows)use($r,$id,$revision,$release){
  foreach($rows as &$fresh)if($fresh['id']===$id){
   if($fresh!==$r||!tmiReportQueueEligible($fresh)||tmiReportQueueConfig()!==$release||!tmiReportQueueMatchesRelease($fresh,$release))throw new DomainException('Expediente cambiado.');
   $bytes=tmiReportPdfReadBytes($id,$fresh['report_review']['delivery']['pdf_sha256']);
@@ -62,7 +63,7 @@ function tmiReportQueueRun():array{
  }throw new DomainException('Reserva no encontrada.');
  });
  // Claim is durable before transport. Any interruption leaves attempted, never retry.
- return tmiLiveLedgerStore(function(array &$rows)use($r,$id,$claim,$token,$release){
+ return tmiDocumentCaseStore(function(array &$rows)use($r,$id,$claim,$token,$release){
  foreach($rows as &$fresh)if($fresh['id']===$id){
   $expected=$r;$expected['report_review']['delivery']=$claim;
   if($fresh!==$expected||tmiReportQueueConfig()!==$release||!tmiReportQueueMatchesRelease($fresh,$release))throw new DomainException('Expediente cambiado o envio desactivado.');
