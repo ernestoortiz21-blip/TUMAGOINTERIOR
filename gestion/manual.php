@@ -1,17 +1,7 @@
 <?php
 declare(strict_types=1);
 if(!defined('TMI_AGENDA_INTERNAL')){http_response_code(404);exit;}
-function manualStore(callable $fn):mixed{
- $file=DIR_PRIVATE.'/manual-reservations.json';$lock=DIR_PRIVATE.'/manual-reservations.lock';
- if(is_link($file)||is_link($lock))throw new RuntimeException('Almacenamiento inválido');
- $fp=fopen($lock,'c+b');if(!$fp)throw new RuntimeException('Bloqueo');
- try{if(!tmiPreviewPrivateMode($lock,0600)||!flock($fp,LOCK_EX))throw new RuntimeException('Permisos');
- $rows=[];if(is_file($file)){if(!tmiPreviewPrivateMode($file,0600))throw new RuntimeException('Permisos');$rows=json_decode(file_get_contents($file),true,32,JSON_THROW_ON_ERROR);if(!is_array($rows)||!array_is_list($rows))throw new RuntimeException('Registro inválido');}
- $old=$rows;$result=$fn($rows);
- if($old!==$rows){$tmp=tempnam(DIR_PRIVATE,'manual-');if(!$tmp)throw new RuntimeException('Archivo');try{$data=json_encode($rows,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);if(!chmod($tmp,0600)||file_put_contents($tmp,$data)!==strlen($data)||!rename($tmp,$file))throw new RuntimeException('Escritura');}finally{if(is_file($tmp))unlink($tmp);}}
- return $result;
- }finally{flock($fp,LOCK_UN);fclose($fp);}
-}
+require_once __DIR__.'/../agenda-privada/document-cases.php';
 function manualSave(array $p):string{
  $v=fn($k)=>trim(gs($p[$k]??null));
  $name=$v('name');$birth=$v('birth');$email=$v('email');$phone=$v('phone');$service=$v('service');$zone=$v('zone');$currency=$v('currency');$amount=$v('amount');$method=$v('method');$ref=$v('reference');$meet=$v('meet');$folder=$v('folder');$event=$v('event');$origin=$v('origin');$paid=$v('paid')==='1';
