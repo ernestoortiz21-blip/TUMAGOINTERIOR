@@ -25,3 +25,27 @@ check(count(array_filter($r['blocks'],fn($v)=>$v[0]==='heading'))===10);
 $b=meetPdf($r['blocks']);check(str_starts_with($b,'%PDF-')&&str_contains($b,'/Brand Do')&&substr_count($b,'Divina presencia')===2&&!str_contains($b,'numerolog'));
 $rows[$f['id']]=$s;check(meetDiscover($rows,array_replace($f,['modifiedTime'=>'2026-12-06T00:00:00Z'])));check(!meetPermit($rows[$f['id']]));
 echo "Privacidad, seis estados de clasificación, ambigüedad, edad, informe privado y revocación por cambio: OK\n";
+
+define('TMI_AGENDA_INTERNAL',true);
+require __DIR__.'/../gestion/meet/ui.php';
+function gs(mixed $v):string{return is_string($v)?$v:'';}
+$known=str_repeat('a',24);$other=str_repeat('b',24);$names=[];
+meetPanelIndexNames([
+ ['id'=>$known,'consultant'=>['name'=>'  Ángela Ejemplo  ']],
+ ['id'=>$other,'consultant'=>['name'=>'Persona ajena']],
+],[$known=>true],$names);
+check($names===[$known=>'Ángela Ejemplo']);
+check(meetPanelConsultantName(['status'=>'metadata_pending','case'=>$known],$names)==='Ángela Ejemplo');
+check(meetPanelConsultantName(['status'=>'excluded','case'=>$known],$names)==='');
+check(meetPanelConsultantName(['status'=>'pending','case'=>$other],$names)==='');
+meetPanelIndexNames([['id'=>$known,'consultant'=>['name'=>'Nombre en conflicto']]],[$known=>true],$names);
+check(meetPanelConsultantName(['status'=>'metadata_pending','case'=>$known],$names)==='');
+$ext=meetRun($s,fn()=>$text,fn()=>$a);
+check(meetPanelConsultantName($ext,[])==='');
+$ext['status']='pending_approval';
+check(meetPanelConsultantName($ext,[])==='Sol Ejemplo');
+$ext['status']='approved';
+check(meetPanelConsultantName($ext,[])==='Sol Ejemplo');
+$ext['version']='changed';
+check(meetPanelConsultantName($ext,[])==='');
+echo "Identidad en tarjetas privadas: vínculo exacto, consentimiento vigente y fallback seguro: OK\n";
