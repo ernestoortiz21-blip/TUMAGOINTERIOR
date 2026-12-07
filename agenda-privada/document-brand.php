@@ -22,3 +22,6 @@ function tmiDocumentBrandAttestation(string $hash,bool $confirmed,int $now):arra
 function tmiDocumentBrandRequire(array $att,string $hash):void{
  if(($att['version']??null)!==TMI_DOCUMENT_BRAND_VERSION||!is_string($att['pdf_sha256']??null)||!hash_equals($hash,$att['pdf_sha256'])||!is_int($att['checked_at']??null)||$att['checked_at']<=0)throw new DomainException('Documento bloqueado: falta la revisión de identidad gráfica oficial.');
 }
+
+// Only Akashic Records trigger the complete post-session report workflow.
+function tmiPostSessionReportRequired(string $service):bool{return $service==='registros';}
