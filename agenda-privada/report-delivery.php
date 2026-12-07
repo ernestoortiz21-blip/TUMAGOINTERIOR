@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Report delivery preparation only. No SMTP, queue claim, or send endpoint.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiReportPdfReviewArtifact')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiReportDeliveryPlan(array $r,string $revision,string $pdfHash,string $bytes,string $recipient,string $consentRef,bool $confirmed,int $now):array{
  $old=$r['report_review']??[];
  if(!tmiConsentAllows($r,['delivery'])||($old['state']??null)!=='pdf_ready'||!$confirmed||$now<=0||!preg_match('/^[A-Za-z0-9_-]{8,160}$/D',$consentRef))throw new DomainException('Aprobacion visual y autorizacion de entrega requeridas.');
@@ -30,7 +31,7 @@ function tmiReportDeliveryPrepare(string $id,string $expected,string $pdfHash,st
  if(!preg_match('/^[a-f0-9]{64}$/D',$expected)||!preg_match('/^[a-f0-9]{64}$/D',$pdfHash))throw new DomainException('Version invalida.');
  $s=tmiReviewAdminRead($id);
  if(!hash_equals($s['hash'],$expected))throw new DomainException('Documento cambiado.');
- tmiLiveLedgerStore(function(array &$rows)use($id,$s,$pdfHash,$recipient,$consentRef,$confirmed){
+ tmiDocumentCaseStore(function(array &$rows)use($id,$s,$pdfHash,$recipient,$consentRef,$confirmed){
  foreach($rows as &$r)if($r['id']===$id){
   if(($r['report_review']??[])!==$s['record']||($r['preparation_authorization']??null)!==$s['authorization'])throw new DomainException('Expediente cambiado.');
   $bytes=tmiReportPdfReadBytes($id,$pdfHash);
