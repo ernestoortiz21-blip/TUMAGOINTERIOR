@@ -2,8 +2,9 @@
 declare(strict_types=1);
 // Separate CLI queue. No payment, mail, calendar or document content mutations.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiExpedientWriteStep')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiDriveQueueEligible(array $r,int $now):bool{
- return ($r['environment']??null)==='live'&&($r['status']??null)==='paid'&&($r['checkout_channel']??null)==='commercial'&&($r['pilot_one_euro']??false)===false&&($r['appointment_status']??'scheduled')==='scheduled'&&!isset($r['cancellation_in_progress'])&&!isset($r['reschedule_in_progress'])&&!isset($r['drive_job']['completed_at'])&&($r['drive_job']['next_attempt_at']??0)<=$now;
+ return ($r['environment']??null)==='live'&&($r['status']??null)==='paid'&&tmiDocumentCaseChannel($r)&&($r['pilot_one_euro']??false)===false&&($r['service']??'registros')==='registros'&&($r['appointment_status']??'scheduled')==='scheduled'&&!isset($r['cancellation_in_progress'])&&!isset($r['reschedule_in_progress'])&&!isset($r['drive_job']['completed_at'])&&($r['drive_job']['next_attempt_at']??0)<=$now&&(!tmiDocumentManualPaid($r)||empty($r['manual_workflow'])&&empty($r['drive_job']['folder']));
 }
 function tmiDriveQueueRun():array{
  if(PHP_SAPI!=='cli'||!tmiPreviewPrivateMode(DIR_PRIVATE,0700))throw new DomainException('Cola Drive privada requerida.');
@@ -17,7 +18,7 @@ function tmiDriveQueueRun():array{
  try{
  if(!tmiPreviewPrivateMode($lock,0600))throw new RuntimeException('Bloqueo inseguro.');
  if(!flock($fp,LOCK_EX|LOCK_NB))return ['status'=>'busy'];
- $r=tmiLiveLedgerStore(function(array &$rows){
+ $r=tmiDocumentCaseStore(function(array &$rows){
   $eligible=array_values(array_filter($rows,fn($r)=>tmiDriveQueueEligible($r,time())));
   usort($eligible,fn($a,$b)=>($a['drive_job']['next_attempt_at']??0)<=>($b['drive_job']['next_attempt_at']??0));
   return $eligible[0]??null;
@@ -28,7 +29,7 @@ function tmiDriveQueueRun():array{
  if(!defined('TMI_DRIVE_WORKER_APPROVED'))define('TMI_DRIVE_WORKER_APPROVED',true);
  try{
  $result=tmiExpedientWriteStep($id,$token,$parent,$ids);
- tmiLiveLedgerStore(function(array &$rows)use($id,$result){
+ tmiDocumentCaseStore(function(array &$rows)use($id,$result){
   foreach($rows as &$row)if($row['id']===$id){
    if($result==='complete')$row['drive_job']['completed_at']=time();
    unset($row['drive_job']['next_attempt_at']);return;
@@ -36,7 +37,7 @@ function tmiDriveQueueRun():array{
  });
  return ['status'=>$result];
  }catch(Throwable $e){
- tmiLiveLedgerStore(function(array &$rows)use($id){foreach($rows as &$row)if($row['id']===$id){$row['drive_job']['next_attempt_at']=time()+900;return;}});
+ tmiDocumentCaseStore(function(array &$rows)use($id){foreach($rows as &$row)if($row['id']===$id){$row['drive_job']['next_attempt_at']=time()+900;return;}});
  return ['status'=>'review_or_retry'];
  }
  }finally{flock($fp,LOCK_UN);fclose($fp);}
