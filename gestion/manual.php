@@ -79,3 +79,45 @@ function manualCalendarImport(array $commercial):int{
  foreach($events as $ev){$case=$byEvent[$ev['id']??'']??null;if(!$case)continue;foreach($ev['attachments']??[] as $att)if(is_array($att))meetDiscoverCalendarAttachment($case,$ev,$att);}
  return $count;
 }
+
+/* Administrative reconciliation of work completed outside the commercial ledger.
+ * Records explicit attestations, not fabricated machine verification or SMTP delivery.
+ * All references and personal information remain in private storage.
+ */
+function manualReconcile(array $post):string{
+ $id=gs($post['id']??null);
+ if(!preg_match('/^[a-f0-9]{24}$/D',$id)||($post['confirmed']??null)!=='yes')throw new DomainException('Confirma la revisión del expediente.');
+ $fields=['preparation'=>'preparation','preliminary'=>'preliminary','session'=>'session','notes'=>'notes','report'=>'report','approval'=>'approval','sent'=>'sent'];
+ $refs=[];foreach(['folder','notes_id','report_id'] as $k){$v=trim(gs($post[$k]??null));if($v!==''&&!preg_match('/^[A-Za-z0-9_-]{10,200}$/D',$v))throw new DomainException('Identificador de Drive inválido.');$refs[$k]=$v;}
+ $mail=trim(gs($post['mail_ref']??null));if($mail!==''&&!preg_match('/^[A-Za-z0-9._@<>-]{5,240}$/D',$mail))throw new DomainException('Referencia de correo inválida.');
+ return manualStore(function(array &$rows)use($id,$post,$fields,$refs,$mail){
+  foreach($rows as &$r){if($r['id']!==$id)continue;
+   if($r['service']!=='registros'||$r['status']!=='paid')throw new DomainException('Expediente no aplicable.');
+   $w=$r['manual_workflow']??[];
+   foreach($fields as $key=>$field)if(($post[$key]??null)==='yes')$w[$field]=['at'=>time(),'source'=>'administrator_attested'];
+   if(isset($w['session'])&&($r['end']??PHP_INT_MAX)>time())throw new DomainException('La sesión aún no ha terminado.');
+   if(isset($w['notes'])&&$refs['notes_id']===''&&empty($w['notes_id']))throw new DomainException('Identifica las notas originales.');
+   if(isset($w['sent'])&&(!isset($w['approval'],$w['report'])||($mail===''&&empty($w['mail_ref']))))throw new DomainException('La entrega necesita informe, aprobación y referencia de correo.');
+   if($refs['folder']!=='')$r['drive_job']['folder']=$refs['folder'];
+   foreach(['notes_id','report_id'] as $k)if($refs[$k]!=='')$w[$k]=$refs[$k];
+   if($mail!=='')$w['mail_ref']=$mail;
+   if(isset($w['session'])&&($r['appointment_status']??'scheduled')==='scheduled')$r['appointment_status']='completed';
+   $r['manual_workflow']=$w;return $id;
+  }throw new DomainException('Reserva no encontrada.');
+ });
+}
+function manualWorkflow(array $r,array $meetRows=[]):array{
+ $w=$r['manual_workflow']??[];$linked=[];
+ foreach($meetRows as $s)if(($s['case']??null)===$r['id']&&($s['status']??'')!=='excluded')$linked[]=$s;
+ $notesDetected=(bool)$linked;
+ $labels=['preparation'=>'Autorización de preparación registrada','preliminary'=>'Preliminar registrado','session'=>'Sesión realizada','notes'=>'Notas de sesión verificadas','report'=>'Informe preparado para revisión','approval'=>'PDF definitivo aprobado','sent'=>'Correo final enviado'];
+ $steps=[];foreach($labels as $key=>$label){$done=isset($w[$key]);if($key==='session')$done=$done||($r['appointment_status']??'')==='completed';$steps[]=['key'=>$key,'label'=>$label,'done'=>$done,'detail'=>$done?(isset($w[$key])?'Confirmado por administrador':'Registrado'):($key==='notes'&&$notesDetected?'Notas localizadas; verificación pendiente':'Pendiente de registro')];}
+ return ['steps'=>$steps,'notes_detected'=>$notesDetected,'sent'=>isset($w['sent']),'status'=>isset($w['sent'])?'Envío registrado (confirmación de recepción no disponible)':(isset($w['approval'])?'PDF aprobado; envío pendiente':(isset($w['report'])?'Informe preparado; aprobación pendiente':($notesDetected?'Notas localizadas; verificación pendiente':'Seguimiento pendiente de registro')))];
+}
+function manualReconcileForm(array $r,string $csrf):void{
+ if($r['service']!=='registros'||$r['status']!=='paid')return;$w=$r['manual_workflow']??[];
+ echo '<details><summary>Conciliar trabajo ya realizado fuera del panel</summary><p>Registra únicamente etapas comprobadas. Esta acción no genera ni envía documentos.</p><form method="post"><input type="hidden" name="csrf" value="'.gh($csrf).'"><input type="hidden" name="id" value="'.gh($r['id']).'">';
+ foreach(manualWorkflow($r)['steps'] as $step)if(!$step['done'])echo '<label><input style="width:auto" type="checkbox" name="'.gh($step['key']).'" value="yes"> '.gh($step['label']).'</label>';
+ foreach(['folder'=>'ID carpeta privada Drive','notes_id'=>'ID notas originales','report_id'=>'ID informe final en Drive (si archivado)','mail_ref'=>'Referencia del correo final enviado'] as $k=>$label){$value=$k==='folder'?($r['drive_job']['folder']??''):($w[$k]??'');echo '<label>'.gh($label).'<input name="'.gh($k).'" value="'.gh($value).'"></label>';}
+ echo '<label><input style="width:auto" type="checkbox" name="confirmed" value="yes" required> Confirmo que las etapas seleccionadas corresponden a este consultante y están verificadas.</label><button name="action" value="manual_reconcile">Guardar seguimiento comprobado</button></form></details>';
+}
