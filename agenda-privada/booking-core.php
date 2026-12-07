@@ -30,7 +30,7 @@ function tmiPreviewValidDate(string $d):bool{
     return $v!==false&&$v->format('Y-m-d')===$d&&$d>=date('Y-m-d',strtotime('+1 day'))&&$d<=date('Y-m-d',strtotime('+30 days'));
 }
 // Shared schedule for all services, anchored to mainland Spain local time.
-const TMI_CLOSED_DATES=['2026-12-24','2026-12-25','2026-12-31'];
+const TMI_CLOSED_DATES=['2026-12-23','2026-12-24','2026-12-25','2026-12-31'];
 function tmiPreviewIntervals(string $d):array{
     if(in_array($d,TMI_CLOSED_DATES,true))return [];
     $w=(int)(new DateTimeImmutable($d,new DateTimeZone('Europe/Madrid')))->format('N');
