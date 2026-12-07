@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Gated CLI worker. Authorization must be recorded independently of booking terms.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiPreparationMarkers')||!function_exists('tmiDocsReplacementPlan')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiPreparationTarget(array $plan,string $kind,array $meta):void{
  $slot=match($kind){'private'=>'02','report'=>'03',default=>throw new DomainException('Tipo no permitido.')};
  if(($meta['id']??null)!==$plan[$kind]['id']||($meta['mimeType']??null)!=='application/vnd.google-apps.document'||($meta['trashed']??null)!==false||($meta['shared']??null)!==false||isset($meta['driveId'])||($meta['parents']??null)!==[$plan['folder']]||($meta['appProperties']['tmi_ref']??null)!==$plan['reference']||($meta['appProperties']['tmi_slot']??null)!==$slot||($meta['capabilities']['canEdit']??null)!==true)throw new DomainException('Documento privado del expediente no confirmado.');
@@ -12,7 +13,7 @@ function tmiPreparationWriteStep(string $id,string $token):string{
  // Keep the ledger lock through one bounded Docs operation. This serializes the
  // local authorization, cancellation and preparation state transitions.
  // Persist a claim separately before writing; an uncertain result never retries.
- $claim=tmiLiveLedgerStore(function(array &$rows)use($id){
+ $claim=tmiDocumentCaseStore(function(array &$rows)use($id){
   foreach($rows as &$r)if($r['id']===$id){
    $job=$r['preparation_job']??[];
    if(isset($job['attempt']))throw new DomainException('Intento anterior requiere revisión.');
@@ -36,7 +37,7 @@ function tmiPreparationWriteStep(string $id,string $token):string{
  if(($doc['documentId']??null)!==$docId)throw new DomainException('Documento incorrecto.');
  $values=tmiPreparationMarkers($plan)[$kind];
  $batch=tmiDocsReplacementPlan($doc,$values);
- return tmiLiveLedgerStore(function(array &$rows)use($id,$claim,$kind,$docId,$batch,$token,$plan){
+ return tmiDocumentCaseStore(function(array &$rows)use($id,$claim,$kind,$docId,$batch,$token,$plan){
   foreach($rows as &$r)if($r['id']===$id){
    if(($r['preparation_job']['attempt']['nonce']??null)!==$claim['nonce'])throw new DomainException('Intento cambiado.');
    $fresh=tmiPreparationPlan($r,$r['preparation_authorization']??[],$claim['study']);
