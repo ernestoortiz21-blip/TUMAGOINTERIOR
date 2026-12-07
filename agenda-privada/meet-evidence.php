@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Evidence association: no interpretation of notes, no automatic consent.
 if(!defined('DIR_PRIVATE')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiMeetEvidencePlan(array $r,string $doc,array $meta,string $location,bool $confirmed,int $now):array{
  if(!tmiConsentEligible($r)||($r['appointment_status']??null)!=='completed'||!$confirmed||$now<=0||!preg_match('/^[A-Za-z0-9_-]{10,160}$/D',$doc)||!preg_match('/^[A-Za-z0-9_-]{1,80}$/D',$location))throw new DomainException('Fuente de sesion no confirmada.');
  $folder=$r['drive_job']['folder']??null;
@@ -10,12 +11,12 @@ function tmiMeetEvidencePlan(array $r,string $doc,array $meta,string $location,b
 }
 function tmiMeetEvidenceSave(string $id,string $doc,string $location,bool $confirmed,array $permissions,bool $prior):void{
  tmiReviewAdminRequire();
- $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
+ $r=tmiDocumentCaseStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
  $doc=tmiDriveId($doc);
  $m=tmiDriveRequest(tmiDriveAccess(),'GET','/files/'.rawurlencode($doc).'?'.http_build_query(['fields'=>'id,mimeType,trashed,shared,driveId,parents']));
  $p=tmiMeetEvidencePlan($r,$doc,$m,$location,$confirmed,time());
  $authorization=tmiMeetEvidenceConsent($r,$p,$permissions,$prior,time());
- tmiLiveLedgerStore(function(array &$rows)use($r,$id,$p,$authorization){
+ tmiDocumentCaseStore(function(array &$rows)use($r,$id,$p,$authorization){
  foreach($rows as &$fresh)if($fresh['id']===$id){
  if($fresh!==$r||isset($fresh['meet_evidence']))throw new DomainException('Fuente ya registrada o expediente cambiado.');
  $fresh['meet_evidence']=$p;$fresh['preparation_authorization']=$authorization;return;
@@ -48,7 +49,7 @@ function tmiMeetEvidenceRender(string $id,string $csrf):void{
  tmiReviewAdminRequire();
  echo '<section class="admin"><h2>Notas y consentimiento de Google Meet</h2>';
  try{
- $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
+ $r=tmiDocumentCaseStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
  if(!tmiConsentEligible($r)||($r['appointment_status']??null)!=='completed')throw new DomainException('Sesion no completada.');
  if(isset($r['meet_evidence'])){echo '<p>Notas registradas. Consulta los permisos en Gestionar consentimientos.</p>';}
  else{
