@@ -99,7 +99,7 @@ function tmiHistoryServerQueue():array{
    if(tmiHistoryServerEvidence($m[1])===null)continue;
    $out=tmiHistorySync($m[1]);
    if(($out['status']??null)==='registered')$sum['registered']++;
-  }catch(Throwable $e){$sum['blocked']++;}
+  }catch(Throwable $e){$sum['blocked']++;$sum['reason']=match($e->getMessage()){'Evidencia local no privada.'=>'private_file','Formato histórico inválido.','Evidencia local inválida.','Evidencia local incompleta.'=>'receipt_format','Vuelve a validar los recursos.'=>'drive_configuration','Evidencias históricas no confirmadas.'=>'evidence_binding','Expediente cambiado; no se sobreescribe.'=>'case_conflict',default=>$e instanceof JsonException?'receipt_json':'dependency_or_storage'};}
  }
  return $sum;
 }
