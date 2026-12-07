@@ -127,17 +127,24 @@ foreach($rows as $r)if($r['id']===$id)$selected=$r;
 $payLabels=['held'=>'Retención','order_created'=>'Orden creada','capture_pending'=>'Pago en revisión','paid'=>'Pago verificado','cancelled'=>'Retención cancelada','manual_pending'=>'Pago pendiente'];
 $apLabels=['scheduled'=>'Confirmada','completed'=>'Realizada','no_show'=>'Ausencia','cancelled'=>'Cancelada'];
 function gstate(array $r):string{global $payLabels,$apLabels;return $r['status']==='paid'?($apLabels[$r['appointment_status']??'scheduled']??'Revisar cita'):($payLabels[$r['status']]??'Revisar');}
+// Keep the verified production checkout available for reconciliation, but not as business income.
+function gInternalTestPayment(array $r):bool{
+ return ($r['id']??null)==='b9c004801830669c2af73e6f'
+  && empty($r['manual']) && ($r['checkout_channel']??null)==='commercial'
+  && ($r['service']??null)==='tarot' && ($r['price_cents']??null)===3000;
+}
 function gcard(array $r):void{?>
  <article><div class="line"><strong><?=gh(gs($r['consultant']['name']??null)?:'Consultante sin nombre registrado')?></strong><span class="tag <?=($r['status']==='paid'&&($r['appointment_status']??'scheduled')==='scheduled')?'':'warn'?>"><?=gh(gstate($r))?></span></div>
  <p><?=gh(SERVICES[$r['service']][0])?><br><?=gh(date('d/m/Y · H:i',$r['start']))?> · Madrid</p>
  <div class="line"><span><?=gh($r['status']==='paid'?'Pagado':'Sin pago verificado')?> · <?=gh(!empty($r['manual'])?manualAmount($r).' · '.$r['payment_method']:gm($r['price_cents']))?></span><a class="button" href="<?=gh(gu(['p'=>'consultantes','id'=>$r['id']]))?>">Ver cita ›</a></div></article>
+ <?php if(gInternalTestPayment($r)):?><p class="muted">Pago de prueba. No suma al saldo ni a los ingresos.</p><?php endif;?>
 <?php }
 function gWhatsApp(array $r):?string{if(empty($r['manual'])||$r['service']!=='tarot'||($r['appointment_status']??'')!=='scheduled'||$r['status']!=='paid')return null;$raw=trim(gs($r['consultant']['phone']??null));$digits=preg_replace('/[^0-9]/','',$raw);if(str_starts_with($raw,'00'))$digits=substr($digits,2);elseif(!str_starts_with($raw,'+'))return null;if(!preg_match('/^[1-9][0-9]{7,14}$/D',$digits))return null;$zone=$r['consultant']['zone']??'Europe/Madrid';if(!isset(TMI_ZONES[$zone]))$zone='Europe/Madrid';$dt=(new DateTimeImmutable('@'.$r['start']))->setTimezone(new DateTimeZone($zone));$msg='Hola, '.gs($r['consultant']['name']??null).'. Te confirmo tu sesión de Tarot evolutivo con Tu Mago Interior para el '.$dt->format('d/m/Y').' a las '.$dt->format('H:i').' ('.TMI_ZONES[$zone].'). Tu pago está registrado. Gracias por reservar este espacio. — Ernesto';return 'https://web.whatsapp.com/send?phone='.$digits.'&text='.rawurlencode($msg);}
 function glink(string $label,string $url):void{?><a class="button" href="<?=gh($url)?>"><?=gh($label)?> ›</a><?php }
 function gempty():void{echo '<p>No hay registros para esta vista.</p>';}
 $upcoming=array_values(array_filter($rows,fn($r)=>$r['status']==='paid'&&($r['appointment_status']??'scheduled')==='scheduled'&&$r['start']>=time()));
 $pending=array_values(array_filter($rows,fn($r)=>$r['status']==='manual_pending'||$r['status']==='capture_pending'||(in_array($r['status'],['held','order_created'],true)&&($r['expires']??PHP_INT_MAX)>time())));
-$paid=array_values(array_filter($rows,fn($r)=>$r['status']==='paid'));
+$paid=array_values(array_filter($rows,fn($r)=>$r['status']==='paid'&&!gInternalTestPayment($r)));
 $allPaid=$paid;
 $manualPaid=array_values(array_filter($paid,fn($r)=>!empty($r['manual'])));$paid=array_values(array_filter($paid,fn($r)=>empty($r['manual'])));$gross=array_sum(array_column($paid,'price_cents'));$external=[];foreach($manualPaid as $mr)$external[$mr['currency']]=($external[$mr['currency']]??0)+$mr['price_cents'];
 $refunds=array_sum(array_map(fn($r)=>($r['refund_review']??null)==='completed'?$r['price_cents']:0,$paid));
