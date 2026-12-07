@@ -716,8 +716,9 @@ try{
             $_SESSION['flash']='Correo de prueba aceptado por el servidor SMTP. Comprueba tu bandeja de entrada y spam.';
             tmiPreviewRedirect('','','book','email');
         }
-        if(in_array($action,['google_connect','google_busy_connect','google_live_connect','google_calendar','google_sync'],true)){
+        if(in_array($action,['google_connect','google_busy_connect','google_live_connect','google_analytics_connect','google_calendar','google_sync'],true)){
             $step='google';
+            if($action==='google_analytics_connect'){tmiGoogleAuthorize(false,false,true);tmiPreviewRedirect('','','book','google');}
             if(in_array($action,['google_connect','google_busy_connect','google_live_connect'],true)){tmiGoogleAuthorize($action!=='google_connect',$action==='google_live_connect');tmiPreviewRedirect('','','book','google');}
             if($action==='google_calendar'){tmiGoogleCreateCalendar();$_SESSION['flash']='Calendario secundario de pruebas creado.';tmiPreviewRedirect('','','book','google');}
             $gid=tmiPreviewInput('id');
@@ -1113,7 +1114,7 @@ $gs=tmiGoogleStatus();$authurl=$_SESSION['google_auth_url']??'';
 <div class="notice"><strong>Diagnóstico de correo SMTP</strong><p>Comprueba los puertos 465 y 587 sin enviar correos ni mostrar credenciales.</p><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="smtp_diagnose">Comprobar conexión SMTP</button></form></div>
 <?php if($gs['configured']&&$gs['authorized']):?>
 <div class="notice"><strong>Disponibilidad del calendario principal</strong><p>Consulta solo intervalos ocupados, sin modificar citas. <?php try{echo tmiGoogleBusyEnabled()?'Autorización registrada.':'Todavía en modo simulado.';}catch(Throwable $e){echo 'Estado no verificable.';}?></p>
-<form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="google_busy_connect">Autorizar o renovar disponibilidad</button></form><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="google_live_connect">Autorizar eventos de producción</button></form>
+<form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="google_analytics_connect">Autorizar Google Analytics (solo lectura)</button></form><p class="fine">Permiso independiente del calendario. Usa la cuenta propietaria de Tu Mago Interior.</p><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="google_busy_connect">Autorizar o renovar disponibilidad</button></form><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="secondary" name="action" value="google_live_connect">Autorizar eventos de producción</button></form>
 <?php if(is_string($authurl)&&str_starts_with($authurl,'https://accounts.google.com/o/oauth2/v2/auth?')):?><p><a class="primary nextlink" href="<?=tmiPreviewH($authurl)?>" rel="noreferrer">Continuar autorización en Google</a></p><?php endif;?></div>
 <?php endif;?>
 <?php if($gs['configured']&&!$gs['authorized']):?><form method="post" action="?step=google"><input type="hidden" name="csrf" value="<?=$csrf?>"><button class="primary" name="action" value="google_connect">Preparar autorización de Google</button></form>
