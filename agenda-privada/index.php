@@ -156,7 +156,14 @@ if(PHP_SAPI==='cli'){
         catch(Throwable $e){fwrite(STDERR,"Cola documental bloqueada o pendiente de revision.\n");exit(1);}
     }
     if(($argv[1]??'')==='--drive-queue'){
-        try{echo json_encode(tmiDriveQueueRun(),JSON_THROW_ON_ERROR)."\n";exit(0);}
+        require_once __DIR__.'/../gestion/manual.php';
+        require_once __DIR__.'/../gestion/history-sync.php';
+        $history=['registered'=>0,'blocked'=>0];
+        try{$history=tmiHistoryServerQueue();}catch(Throwable $e){$history['blocked']=1;}
+        if($history['registered']>0){
+            echo json_encode(['status'=>'history_registered','history'=>$history],JSON_THROW_ON_ERROR)."\n";exit(0);
+        }
+        try{$out=tmiDriveQueueRun();if($history['blocked']>0)$out['history']=$history;echo json_encode($out,JSON_THROW_ON_ERROR)."\n";exit(0);}
         catch(Throwable $e){fwrite(STDERR,"Cola Drive bloqueada o no disponible.\n");exit(1);}
     }
     if(($argv[1]??'')==='--smtp-live-queue'){
