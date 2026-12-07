@@ -37,13 +37,53 @@ function meetAction(string $action,array $post):never {
     if(is_string($bytes))tmiReportPdfSendPrivate($bytes,true);
     header('Location: '.gu(['p'=>'sesiones']),true,303);exit;
 }
+// Names are resolved only for the private, authenticated view and are never copied into Meet storage.
+function meetPanelIndexNames(array $records,array $wanted,array &$names):void {
+    foreach($records as $record){
+        $id=$record['id']??'';
+        if(!is_string($id)||!isset($wanted[$id]))continue;
+        $name=trim(gs($record['consultant']['name']??null));
+        if($name==='')continue;
+        if(!array_key_exists($id,$names))$names[$id]=$name;
+        elseif($names[$id]!==$name)$names[$id]=null;
+    }
+}
+function meetPanelConsultantName(array $session,array $names):string {
+    $case=gs($session['case']??null);
+    if(($session['status']??null)==='excluded')return '';
+    if(preg_match('/^[a-f0-9]{24}$/D',$case))return $names[$case]??'';
+    if(preg_match('/^EXT-[a-f0-9]{24}$/D',$case)
+        && in_array($session['status']??null,['pending_approval','approved'],true)
+        && ($session['consent']['professional']??false)===true
+        && !empty($session['consent']['reference'])
+        && ($session['consent']['version']??null)===($session['version']??''))
+        return trim(gs($session['analysis']['name']??null));
+    return '';
+}
 function meetPanel(string $csrf):void {
     tmiReviewAdminRequire();$rows=meetStore(fn(&$rows)=>array_reverse($rows));
+    $wanted=[];$names=[];
+    foreach($rows as $s){
+        $case=gs($s['case']??null);
+        if(($s['status']??null)!=='excluded'&&preg_match('/^[a-f0-9]{24}$/D',$case))$wanted[$case]=true;
+    }
+    if($wanted){
+        try {
+            manualStore(function(array &$records)use($wanted,&$names){meetPanelIndexNames($records,$wanted,$names);});
+        } catch(Throwable $e) {}
+        try {
+            if(is_file(DIR_PRIVATE.'/calendar-live.json'))
+                tmiLiveLedgerStore(function(array &$records)use($wanted,&$names){meetPanelIndexNames($records,$wanted,$names);});
+        } catch(Throwable $e) {}
+    }
     $labels=['pending'=>'Pendiente de consentimiento','authorized'=>'Pendiente de clasificación','excluded'=>'Excluida','review'=>'Revisión manual','classified'=>'Clasificada','drafting'=>'Informe en preparación','metadata_pending'=>'Notas localizadas; pendiente verificar Drive','pending_approval'=>'PDF pendiente de aprobación','approved'=>'PDF aprobado'];
     echo '<h2>Sesiones de Meet</h2>';
     if(!$rows)echo '<p>Todavía no hay notas de Gemini o transcripciones detectadas.</p>';
     foreach($rows as $s){
-        echo '<article><strong>'.gh($s['code']).'</strong><p>'.gh($labels[$s['status']]??'Estado por revisar').' · '.gh(MEET_TYPES[$s['category']]).'</p>';
+        $name=meetPanelConsultantName($s,$names);
+        echo '<article><strong>'.gh($name!==''?$name:$s['code']).'</strong>';
+        if($name!=='')echo '<p>Meet: '.gh($s['code']).'</p>';
+        echo '<p>'.gh($labels[$s['status']]??'Estado por revisar').' · '.gh(MEET_TYPES[$s['category']]).'</p>';
         if($s['case'])echo '<p>Expediente '.gh($s['case']).'</p>';
         if(!empty($s['warning']))echo '<p class="notice">'.gh($s['warning']).'</p>';
         echo '<form method="post"><input type="hidden" name="csrf" value="'.gh($csrf).'"><input type="hidden" name="doc" value="'.gh($s['id']).'"><input type="hidden" name="version" value="'.gh($s['version']).'">';
