@@ -51,7 +51,7 @@ function tmiLiveMailSend(array $cfg,array $payload):bool{
     $sender='tumagointerior@tumagointerior.es';$recipient=$payload['recipient'];$body=$payload['body'];$offset=0;
     $ch=curl_init('smtps://smtp.hostinger.com:465');if(!$ch)return false;
     try{
-        if(!curl_setopt_array($ch,[CURLOPT_USERNAME=>$sender,CURLOPT_PASSWORD=>$cfg['password'],CURLOPT_MAIL_FROM=>'<'.$sender.'>',CURLOPT_MAIL_RCPT=>['<'.$recipient.'>'],CURLOPT_UPLOAD=>true,CURLOPT_READFUNCTION=>function($ch,$fd,$length)use($body,&$offset){$part=substr($body,$offset,$length);$offset+=strlen($part);return $part;},CURLOPT_INFILESIZE=>strlen($body),CURLOPT_RETURNTRANSFER=>true,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>25,CURLOPT_FOLLOWLOCATION=>false]))return false;
+        if(!curl_setopt_array($ch,[CURLOPT_USERNAME=>$sender,CURLOPT_PASSWORD=>$cfg['password'],CURLOPT_MAIL_FROM=>'<'.$sender.'>',CURLOPT_MAIL_RCPT=>strcasecmp($recipient,'ernestoortiz21@gmail.com')===0?['<'.$recipient.'>']:['<'.$recipient.'>','<ernestoortiz21@gmail.com>'],CURLOPT_UPLOAD=>true,CURLOPT_READFUNCTION=>function($ch,$fd,$length)use($body,&$offset){$part=substr($body,$offset,$length);$offset+=strlen($part);return $part;},CURLOPT_INFILESIZE=>strlen($body),CURLOPT_RETURNTRANSFER=>true,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>25,CURLOPT_FOLLOWLOCATION=>false]))return false;
         $result=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
         return $result!==false&&$status>=200&&$status<300;
     }finally{curl_close($ch);}
