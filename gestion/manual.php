@@ -36,3 +36,42 @@ function manualForm(string $csrf):void{$service=gs($_GET['servicio']??null);if(!
  <label>Nombre completo<input name="name" required maxlength="200"></label><input type="hidden" name="service" value="<?=gh($service)?>"><h3><?=gh(SERVICES[$service][0])?></h3><?php if($service!=='tarot'):?><label>Fecha de nacimiento<input name="birth" type="date" required></label><label>Correo (opcional)<input name="email" type="email"></label><?php endif;?><label>Teléfono / WhatsApp<input name="phone" type="tel" <?=$service==='tarot'?'required':''?>></label><label>Fecha y hora<input type="datetime-local" name="start" required></label><label>Zona horaria<select name="zone"><?php foreach(TMI_ZONES as $k=>$v):?><option value="<?=gh($k)?>" <?=$k==='Europe/Madrid'?'selected':''?>><?=gh($v)?></option><?php endforeach;?></select></label>
  <label>Importe (sin separador de miles)<input name="amount" type="number" min="0" step="0.01" required></label><label>Moneda<select name="currency"><option>EUR</option><option>COP</option><option>USD</option><option>GBP</option></select></label><label>Método de pago<select name="method"><?php foreach(['Bancolombia','ABANCA','Wise','PayPal externo','Efectivo','Otro'] as $m):?><option><?=gh($m)?></option><?php endforeach;?></select></label><label>Fecha del pago<input name="paydate" type="date" value="<?=date('Y-m-d')?>"></label><?php if($service!=='tarot'):?><label>Referencia del comprobante<input name="reference" maxlength="160"></label><?php endif;?><label>Estado del pago<select name="paid"><option value="1">Recibido y confirmado por administrador</option><option value="0">Pendiente</option></select></label><?php if($service!=='tarot'):?><label>Origen<select name="origin"><option>Panel</option><option>ChatGPT</option><option>Otro</option></select></label><label>Enlace Meet (opcional)<input name="meet" type="url"></label><label>ID evento Calendar (opcional)<input name="event"></label><label>ID carpeta Drive (opcional)<input name="folder"></label><?php else:?><input type="hidden" name="origin" value="Panel"><?php endif;?><button class="primary" name="action" value="manual_save">Guardar reserva manual</button></form></article>
  <?php }
+
+/* Import only explicitly tagged appointments from the owner's authenticated primary calendar.
+   No guest-private notes, credentials or numerology inputs are written to source control. */
+function manualCalendarImport(array $commercial):int{
+ require_once __DIR__.'/../agenda-privada/google-calendar.php';
+ $state=tmiGoogleState(fn(array &$d)=>$d);
+ if(empty($state['live_events_enabled']))throw new DomainException('Permiso Calendar de eventos propios no disponible');
+ $token=tmiGoogleAccess($state);$events=[];$page='';$pages=0;
+ do{
+  $params=['q'=>'TMI-MANUAL-V1','timeMin'=>gmdate('Y-m-d\TH:i:s\Z',time()-30*86400),'timeMax'=>gmdate('Y-m-d\TH:i:s\Z',time()+366*86400),'singleEvents'=>'true','maxResults'=>100];
+  if($page!=='')$params['pageToken']=$page;
+  [$status,$data]=tmiGoogleApi('/calendars/primary/events?'.http_build_query($params),'GET',$token);
+  if($status!==200||!is_array($data['items']??null))throw new RuntimeException('Calendar no disponible');
+  foreach($data['items'] as $ev)$events[]=$ev;
+  $page=is_string($data['nextPageToken']??null)?$data['nextPageToken']:'';
+ }while($page!==''&&++$pages<10);
+ return manualStore(function(array &$rows)use($events,$commercial){
+  $n=0;
+  foreach($events as $ev){
+   if(($ev['status']??'')!=='confirmed'||($ev['organizer']['self']??false)!==true)continue;
+   $eid=$ev['id']??'';$desc=$ev['description']??'';$title=$ev['summary']??'';
+   if(!is_string($eid)||!preg_match('/^[a-zA-Z0-9_-]{5,200}$/D',$eid)||!is_string($desc)||!is_string($title))continue;
+   if(!preg_match('/^TMI-MANUAL-V1\| (tarot|registros|umbral)\| (EUR|COP|USD|GBP)\| ([0-9]{1,9}(?:\.[0-9]{1,2})?)\| (Bancolombia|ABANCA|Wise|PayPal externo|Efectivo|Otro)\| (paid|pending)\| (\d{4}-\d{2}-\d{2})$/m',$desc,$m))continue;
+   if(!preg_match('/^Tu Mago Interior · [^·]+ · (.+)$/uD',$title,$names))continue;
+   $service=$m[1];$name=trim($names[1]);$start=strtotime($ev['start']['dateTime']??'');$end=strtotime($ev['end']['dateTime']??'');
+   if(!$start||!$end||$end-$start!==SERVICES[$service][1]*60||$name===''||strlen($name)>200)continue;
+   $paydate=DateTimeImmutable::createFromFormat('!Y-m-d',$m[6],new DateTimeZone('Europe/Madrid'));
+   if(!$paydate||$paydate->format('Y-m-d')!==$m[6]||($m[5]==='paid'&&($paydate>new DateTimeImmutable('today')||(float)$m[3]<=0)))continue;
+   $skip=false;foreach($commercial as $r)if(($r['google_event']??'')===$eid||($r['start']??null)===$start&&strcasecmp($r['consultant']['name']??'',$name)===0){$skip=true;break;}
+   if($skip)continue;
+   foreach($rows as $r)if(($r['google_event']??'')===$eid||$r['start']===$start&&strcasecmp($r['consultant']['name']??'',$name)===0||$start<$r['end']&&$end>$r['start']){$skip=true;break;}
+   if($skip)continue;
+   $email='';foreach($ev['attendees']??[] as $a)if(empty($a['self'])&&empty($a['organizer'])&&empty($a['resource'])&&filter_var($a['email']??'',FILTER_VALIDATE_EMAIL)){$email=$a['email'];break;}
+   $meet=$ev['hangoutLink']??'';if(!is_string($meet)||!tmiGoogleMeetValid($meet))$meet='';
+   $rows[]=['id'=>substr(hash('sha256','calendar-manual:'.$eid),0,24),'service'=>$service,'start'=>$start,'end'=>$end,'status'=>$m[5]==='paid'?'paid':'manual_pending','appointment_status'=>'scheduled','manual'=>true,'origin'=>'ChatGPT','consultant'=>['name'=>$name,'birth'=>'','email'=>$email,'phone'=>'','zone'=>'Europe/Madrid'],'price_cents'=>(int)round((float)$m[3]*100),'currency'=>$m[2],'payment_method'=>$m[4],'external_reference'=>'','paid_at'=>$m[5]==='paid'?$paydate->getTimestamp():null,'meet'=>$meet,'google_event'=>$eid,'drive_job'=>['folder'=>''],'created_at'=>time()];$n++;
+  }
+  return $n;
+ });
+}
