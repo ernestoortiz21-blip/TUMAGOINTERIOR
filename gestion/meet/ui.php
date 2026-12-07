@@ -29,7 +29,7 @@ function meetAction(string $action,array $post):never {
             if(!tmiPreviewPrivateMode($path,0600)||hash_file('sha256',$path)!==$s['pdf'])throw new DomainException();
             if($action==='meet_pdf')return file_get_contents($path);
             if(($post['reviewed']??null)!=='yes')throw new DomainException();
-            $s['status']='approved';$s['approved_at']=time();break;
+            $s['brand_approval']=tmiDocumentBrandAttestation($s['pdf'],($post['reviewed']??null)==='yes',time());$s['status']='approved';$s['approved_at']=time();break;
         default:throw new DomainException();
         }
         return null;
@@ -39,7 +39,7 @@ function meetAction(string $action,array $post):never {
 }
 function meetPanel(string $csrf):void {
     tmiReviewAdminRequire();$rows=meetStore(fn(&$rows)=>array_reverse($rows));
-    $labels=['pending'=>'Pendiente de consentimiento','authorized'=>'Pendiente de clasificación','excluded'=>'Excluida','review'=>'Revisión manual','classified'=>'Clasificada','drafting'=>'Informe en preparación','pending_approval'=>'PDF pendiente de aprobación','approved'=>'PDF aprobado'];
+    $labels=['pending'=>'Pendiente de consentimiento','authorized'=>'Pendiente de clasificación','excluded'=>'Excluida','review'=>'Revisión manual','classified'=>'Clasificada','drafting'=>'Informe en preparación','metadata_pending'=>'Notas localizadas; pendiente verificar Drive','pending_approval'=>'PDF pendiente de aprobación','approved'=>'PDF aprobado'];
     echo '<h2>Sesiones de Meet</h2>';
     if(!$rows)echo '<p>Todavía no hay notas de Gemini o transcripciones detectadas.</p>';
     foreach($rows as $s){
@@ -57,7 +57,7 @@ function meetPanel(string $csrf):void {
         }
         if(in_array($s['status'],['pending_approval','approved'],true)){
             echo '<input type="hidden" name="hash" value="'.gh($s['pdf']).'"><button formnovalidate formtarget="_blank" name="action" value="meet_pdf">Abrir PDF privado</button>';
-            if($s['status']==='pending_approval')echo '<label><input type="checkbox" required name="reviewed" value="yes"> He verificado identidad, discrepancias y contenido del PDF.</label><button name="action" value="meet_approve">Registrar aprobación</button>';
+            if($s['status']==='pending_approval')echo '<label><input type="checkbox" required name="reviewed" value="yes"> He verificado identidad, contenido y formato oficial TMI: emblema original, portada violeta y dorada, páginas claras, cabecera, pie y numeración; texto aprobado intacto.</label><button name="action" value="meet_approve">Registrar aprobación</button>';
         }
         if($s['status']!=='excluded')echo '<button formnovalidate name="action" value="meet_exclude">Excluir sesión o retirar autorización</button>';
         echo '</form></article>';
