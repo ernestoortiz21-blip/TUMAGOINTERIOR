@@ -7,7 +7,8 @@ function meetAction(string $action,array $post):never {
     $id=tmiDriveId(gs($post['doc']??null));
     $case=gs($post['case']??'manual');
     if($action==='meet_authorize'&&preg_match('/^[a-f0-9]{24}$/D',$case)){
-        tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$case));
+        $manual=manualStore(fn(array &$rows)=>array_values(array_filter($rows,fn($r)=>$r['id']===$case)));
+        if(!$manual)tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$case));
     }
     $bytes=meetStore(function(array &$rows)use($post,$case,$id,$action){
         if(!isset($rows[$id]))throw new DomainException();
@@ -38,11 +39,11 @@ function meetAction(string $action,array $post):never {
 }
 function meetPanel(string $csrf):void {
     tmiReviewAdminRequire();$rows=meetStore(fn(&$rows)=>array_reverse($rows));
-    $labels=['pending'=>'Pendiente de consentimiento','authorized'=>'Pendiente de clasificación','excluded'=>'Excluida','review'=>'Revisión manual','classified'=>'Clasificada','pending_approval'=>'PDF pendiente de aprobación','approved'=>'PDF aprobado'];
+    $labels=['pending'=>'Pendiente de consentimiento','authorized'=>'Pendiente de clasificación','excluded'=>'Excluida','review'=>'Revisión manual','classified'=>'Clasificada','drafting'=>'Informe en preparación','pending_approval'=>'PDF pendiente de aprobación','approved'=>'PDF aprobado'];
     echo '<h2>Sesiones de Meet</h2>';
-    if(!$rows)echo '<p>Todavía no hay transcripciones detectadas.</p>';
+    if(!$rows)echo '<p>Todavía no hay notas de Gemini o transcripciones detectadas.</p>';
     foreach($rows as $s){
-        echo '<article><strong>'.gh($s['code']).'</strong><p>'.gh($labels[$s['status']]).' · '.gh(MEET_TYPES[$s['category']]).'</p>';
+        echo '<article><strong>'.gh($s['code']).'</strong><p>'.gh($labels[$s['status']]??'Estado por revisar').' · '.gh(MEET_TYPES[$s['category']]).'</p>';
         if($s['case'])echo '<p>Expediente '.gh($s['case']).'</p>';
         if(!empty($s['warning']))echo '<p class="notice">'.gh($s['warning']).'</p>';
         echo '<form method="post"><input type="hidden" name="csrf" value="'.gh($csrf).'"><input type="hidden" name="doc" value="'.gh($s['id']).'"><input type="hidden" name="version" value="'.gh($s['version']).'">';
