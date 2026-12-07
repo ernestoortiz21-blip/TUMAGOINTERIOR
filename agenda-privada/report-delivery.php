@@ -6,6 +6,7 @@ function tmiReportDeliveryPlan(array $r,string $revision,string $pdfHash,string 
  $old=$r['report_review']??[];
  if(!tmiConsentAllows($r,['delivery'])||($old['state']??null)!=='pdf_ready'||!$confirmed||$now<=0||!preg_match('/^[A-Za-z0-9_-]{8,160}$/D',$consentRef))throw new DomainException('Aprobacion visual y autorizacion de entrega requeridas.');
  tmiReportPdfReviewArtifact($r,$revision,$pdfHash,$bytes);
+ tmiDocumentBrandRequire($old['brand_approval']??[],$pdfHash);
  $email=$r['consultant']['email']??null;
  if(!is_string($email)||$email!==$recipient||strlen($email)>254||!filter_var($email,FILTER_VALIDATE_EMAIL)||preg_match('/[\r\n\x00<>]/',$email)||preg_match('/@(?:example\.(?:com|org|net|invalid)|[^@]*\.(?:invalid|test))$/i',$email))throw new DomainException('Destinatario autorizado no coincide.');
  $recipientHash=hash('sha256',$email);
@@ -16,6 +17,7 @@ function tmiReportDeliveryMime(array $r,array $plan,string $bytes,int $now):arra
  // Rebuild only from the verified reservation; never accept an arbitrary recipient.
  $email=$r['consultant']['email']??'';
  if(!tmiConsentAllows($r,['delivery'])||($plan['state']??null)!=='prepared_blocked'||!is_string($email)||!filter_var($email,FILTER_VALIDATE_EMAIL)||preg_match('/[\r\n\x00<>]/',$email)||($plan['recipient_hash']??null)!==hash('sha256',$email)||($plan['pdf_sha256']??null)!==tmiReportPdfHash($bytes)||($plan['revision_hash']??null)!==($r['report_review']['revision_hash']??null)||($r['report_review']['state']??null)!=='pdf_ready'||!tmiReportReviewEligible($r)||!preg_match('/^[a-f0-9]{64}$/D',$plan['message_key']??''))throw new DomainException('Borrador no vigente.');
+ tmiDocumentBrandRequire($r['report_review']['brand_approval']??[],tmiReportPdfHash($bytes));
  $sender='tumagointerior@tumagointerior.es';$boundary='tmi-'.$plan['message_key'];
  $subject='Tu estudio integral del alma — Tu Mago Interior';
  $body="Hola:\r\n\r\nTe comparto tu estudio personalizado y las prácticas de integración de 21 días. Te invito a leerlo a tu ritmo y utilizarlo como espacio de reflexión personal.\r\n\r\nCon luz y acompañamiento en tu camino,\r\nTu Mago Interior";
@@ -46,6 +48,7 @@ function tmiReportDeliverySelfTest():int{
  $r['preparation_authorization']=['reference'=>$r['id'],'preparation'=>true,'transcription'=>true,'ai_processing'=>true,'sensitive_data'=>true,'delivery'=>true,'withdrawn'=>false,'evidence_ref'=>'FIXTURE-001'];
  $rev='revision-fixture-1';$bytes="%PDF-1.4\nfixture\n%%EOF\n";$hash=tmiReportPdfHash($bytes);$rh=tmiReportReviewRevision($rev);
  $r['report_review']=['state'=>'pdf_ready','document'=>'report-fixture-123','revision_hash'=>$rh,'pdf_sha256'=>$hash,'pdf_export'=>['revision_hash'=>$rh,'pdf_sha256'=>$hash,'size'=>strlen($bytes)]];
+ $r['report_review']['brand_approval']=tmiDocumentBrandAttestation($hash,true,1);
  $mail=$r['consultant']['email'];$n=0;
  $ok=function(bool $v)use(&$n){if(!$v)throw new LogicException('Delivery test');$n++;};
  $reject=function(callable $f)use(&$n){try{$f();}catch(DomainException $e){$n++;return;}throw new LogicException('Unsafe delivery preparation');};
