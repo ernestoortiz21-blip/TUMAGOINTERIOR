@@ -3,8 +3,9 @@ declare(strict_types=1);
 // Read-only work status. No inferred consent, approval, transcript access or delivery.
 if(!defined('DIR_PRIVATE')){http_response_code(404);exit;}
 require_once __DIR__.'/report-review.php';
+require_once __DIR__.'/document-cases.php';
 function tmiConsultantWorkStatus(array $r):string{
- if(($r['status']??null)!=='paid'||($r['checkout_channel']??null)!=='commercial'||($r['environment']??null)!=='live'||($r['pilot_one_euro']??false)!==false)return 'excluded';
+ if(($r['status']??null)!=='paid'||!tmiDocumentCaseChannel($r)||($r['environment']??null)!=='live'||($r['pilot_one_euro']??false)!==false)return 'excluded';
  if(($r['appointment_status']??'scheduled')==='cancelled')return 'cancelled';
  if(isset($r['drive_job']['attempt'])||isset($r['preparation_job']['attempt']))return 'review_write';
  if(!isset($r['drive_job']['completed_at']))return 'waiting_folder';
