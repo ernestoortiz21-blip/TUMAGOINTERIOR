@@ -23,3 +23,41 @@ body.embedded-agenda{background:transparent}
 .embedded-agenda .day-button,.embedded-agenda .choice,.embedded-agenda .button{border-radius:12px}
 .embedded-agenda .crumb{margin-top:0}
 @media(max-width:700px){.embedded-agenda main.wrap{width:calc(100% - 24px);padding-top:8px}.embedded-agenda .summary,.embedded-agenda .scheduler{border-radius:16px}}
+
+/* Mobile reservation viewport: keep date and available times on the same screen. */
+@media(max-width:650px){
+ body.embedded-agenda:has(.calendar-layout) main.wrap{width:calc(100% - 16px);padding:4px 0 8px}
+ .embedded-agenda:has(.calendar-layout) .crumb{margin:0 0 5px;gap:4px 10px;font-size:.68rem}
+ .embedded-agenda:has(.calendar-layout) .crumb span:not(.step-current){display:none}
+ .embedded-agenda:has(.calendar-layout) .demo{border-radius:12px;box-shadow:none}
+ .embedded-agenda:has(.calendar-layout) .summary{height:auto;padding:7px 10px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;border-radius:0;box-shadow:none}
+ .embedded-agenda:has(.calendar-layout) .summary .session-emblem,.embedded-agenda:has(.calendar-layout) .summary .eyebrow,.embedded-agenda:has(.calendar-layout) .session-desc,.embedded-agenda:has(.calendar-layout) .session-meta{display:none}
+ .embedded-agenda:has(.calendar-layout) .summary h2{font-size:1.04rem;margin:0}
+ .embedded-agenda:has(.calendar-layout) .summary .price{padding:0;margin:0;text-align:right}
+ .embedded-agenda:has(.calendar-layout) .summary .price strong{font-size:1.05rem}
+ .embedded-agenda:has(.calendar-layout) .summary .price span{display:none}
+ .embedded-agenda:has(.calendar-layout) .scheduler{padding:8px 10px;border-radius:0;box-shadow:none}
+ .embedded-agenda:has(.calendar-layout) .scheduler>h2{font-size:1.1rem;margin:0 0 4px}
+ .embedded-agenda:has(.calendar-layout) .footnote{display:none}
+ .embedded-agenda .calendar-layout{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;align-items:start}
+ .embedded-agenda .calendar-layout h3{font-size:.76rem;line-height:1.25;margin:6px 0;gap:4px}
+ .embedded-agenda .calendar-layout h3 .booking-icon{width:15px;height:15px}
+ .embedded-agenda .month-nav{margin:5px 0;gap:2px}
+ .embedded-agenda .month-nav strong{font-size:.76rem;text-align:center}
+ .embedded-agenda .month-arrow{width:29px;height:32px;font-size:1.25rem}
+ .embedded-agenda .month-grid{gap:2px}
+ .embedded-agenda .weekday{font-size:.49rem;padding:2px 0 3px}
+ .embedded-agenda .day-button{font-size:.75rem;aspect-ratio:auto;min-height:33px;border-radius:7px}
+ .embedded-agenda .chosen-date{font-size:.67rem;line-height:1.25;margin:4px 0 6px}
+ .embedded-agenda .time-list{grid-template-columns:1fr;gap:5px;padding:1px;max-height:clamp(110px,calc(100dvh - 190px),380px);overflow-y:auto;overscroll-behavior:contain}
+ .embedded-agenda .time-list .choice{min-height:39px;padding:5px 3px;gap:0;line-height:1.12;border-radius:7px}
+ .embedded-agenda .slot-hour{font-size:.85rem}
+ .embedded-agenda .time-list .choice .slot-zone{font-size:.57rem;overflow-wrap:anywhere}
+ .embedded-agenda .continue-button{min-height:40px;padding:6px;margin-top:6px;font-size:.77rem}
+ .embedded-agenda .zone-auto{margin-top:8px;font-size:.67rem;line-height:1.25;gap:3px}
+ .embedded-agenda .zone-auto .booking-icon{width:14px;height:14px}
+ .embedded-agenda .calendar-pane label[for="booking-zone-supported"]{display:block;font-size:.64rem;line-height:1.25;margin:5px 0 2px}
+ .embedded-agenda #booking-zone-supported{width:100%;min-width:0;font:inherit;font-size:.72rem;min-height:35px;border:1px solid var(--line);border-radius:7px;background:white}
+}
+@media(max-width:340px){.embedded-agenda .calendar-layout{gap:6px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.embedded-agenda .weekday{font-size:.44rem}.embedded-agenda .day-button{min-height:29px}}
+@media(max-width:650px) and (max-height:480px){.embedded-agenda .day-button{min-height:27px}.embedded-agenda .calendar-layout h3{margin:3px 0}.embedded-agenda .time-list{max-height:clamp(85px,calc(100dvh - 155px),270px)}.embedded-agenda .summary{padding:4px 8px}}
