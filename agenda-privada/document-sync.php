@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Register external ChatGPT work on exact pre-created Docs. No AI API or automatic content generation.
 if(!defined('DIR_PRIVATE')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiSyncTarget(array $r,string $slot,array $meta,array $doc):array{
  $id=$r['drive_job']['documents'][$slot]??null;
  if(!is_string($id)||($meta['id']??null)!==$id||($doc['documentId']??null)!==$id||($meta['mimeType']??null)!=='application/vnd.google-apps.document'||($meta['trashed']??null)!==false||($meta['shared']??null)!==false||isset($meta['driveId'])||($meta['parents']??null)!==[$r['drive_job']['folder']??null]||($meta['appProperties']['tmi_ref']??null)!=='TMI-'.$r['id']||($meta['appProperties']['tmi_slot']??null)!==$slot)throw new DomainException('Documento incorrecto o compartido.');
@@ -28,7 +29,7 @@ function tmiSyncFinalTransition(array $r,array $docs,int $now):array{
 function tmiSyncRegister(string $id,string $kind,bool $confirmed):void{
  tmiReviewAdminRequire();
  if(!$confirmed||!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Confirmacion requerida.');
- $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
+ $r=tmiDocumentCaseStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
  if(!tmiSyncEligible($r,$kind))throw new DomainException('Expediente no apto.');
  $token=tmiDriveAccess();$docs=[];
  foreach($kind==='preliminary'?['02','03']:['03','04','06'] as $slot){
@@ -36,7 +37,7 @@ function tmiSyncRegister(string $id,string $kind,bool $confirmed):void{
  $m=tmiDriveRequest($token,'GET','/files/'.rawurlencode($doc).'?'.http_build_query(['fields'=>'id,mimeType,trashed,shared,driveId,parents,appProperties']));
  $docs[$slot]=tmiSyncTarget($r,$slot,$m,tmiDocsRequest($token,$doc));
  }
- tmiLiveLedgerStore(function(array &$rows)use($r,$id,$kind,$docs){
+ tmiDocumentCaseStore(function(array &$rows)use($r,$id,$kind,$docs){
  foreach($rows as &$fresh)if($fresh['id']===$id){
  if($fresh!==$r||!tmiSyncEligible($fresh,$kind))throw new DomainException('Expediente cambiado.');
  if($kind==='preliminary')$fresh['preparation_job']=['completed_at'=>time(),'status'=>'preliminar','source'=>'chatgpt_manual','documents'=>$docs];
@@ -71,7 +72,7 @@ function tmiSyncCompletionReceipt(array $r,array $meta,array $doc,int $now):arra
 }
 function tmiSyncDetectOne():array{
  if(PHP_SAPI!=='cli')throw new DomainException('Cola privada requerida.');
- $r=tmiLiveLedgerStore(function(array &$rows){foreach($rows as $row)if(tmiSyncHandoffEligible($row,time())&&($row['document_handoff']['next_poll_at']??0)<=time())return $row;return null;});
+ $r=tmiDocumentCaseStore(function(array &$rows){foreach($rows as $row)if(tmiSyncHandoffEligible($row,time())&&($row['document_handoff']['next_poll_at']??0)<=time())return $row;return null;});
  if($r===null)return ['status'=>'empty'];
  $id=$r['id'];$h=$r['document_handoff'];$kind=$h['stage'];
  try{
@@ -79,7 +80,7 @@ function tmiSyncDetectOne():array{
  $f=tmiDriveId($r['drive_job']['documents']['01']??'');
  tmiSyncCompletionReceipt($r,$getMeta($f),tmiDocsRequest($token,$f),time());
  $docs=[];foreach($h['documents'] as $slot=>$doc)$docs[$slot]=tmiSyncTarget($r,(string)$slot,$getMeta($doc),tmiDocsRequest($token,$doc));
- tmiLiveLedgerStore(function(array &$rows)use($r,$id,$kind,$docs){foreach($rows as &$fresh)if($fresh['id']===$id){
+ tmiDocumentCaseStore(function(array &$rows)use($r,$id,$kind,$docs){foreach($rows as &$fresh)if($fresh['id']===$id){
  if($fresh!==$r||!tmiSyncHandoffEligible($fresh,time()))throw new DomainException('Expediente cambiado.');
  if($kind==='preliminary')$fresh['preparation_job']=['completed_at'=>time(),'status'=>'preliminar','source'=>'chatgpt_manual','documents'=>$docs];
  else $fresh=tmiSyncFinalTransition($fresh,$docs,time());
@@ -87,7 +88,7 @@ function tmiSyncDetectOne():array{
  }throw new DomainException('Reserva no encontrada.');});
  return ['status'=>'registered_for_review'];
  }catch(Throwable $e){
- tmiLiveLedgerStore(function(array &$rows)use($id,$h){foreach($rows as &$row)if($row['id']===$id&&($row['document_handoff']??null)===$h){$row['document_handoff']['next_poll_at']=time()+300;return;}});
+ tmiDocumentCaseStore(function(array &$rows)use($id,$h){foreach($rows as &$row)if($row['id']===$id&&($row['document_handoff']??null)===$h){$row['document_handoff']['next_poll_at']=time()+300;return;}});
  return ['status'=>'waiting_or_review'];
  }
 }
@@ -95,7 +96,7 @@ function tmiSyncRender(string $id,string $csrf):void{
  tmiReviewAdminRequire();
  echo '<section class="admin"><h2>Sincronizar trabajo documental</h2>';
  try{
- $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
+ $r=tmiDocumentCaseStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
  foreach(['preliminary'=>'Registrar estudio privado e informe preliminar','final'=>'Registrar informe integrado, diario y oraciones'] as $kind=>$label){
  if(!tmiSyncEligible($r,$kind))continue;
  echo '<p>'.tmiPreviewH($label).'</p>';
