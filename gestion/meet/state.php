@@ -92,6 +92,7 @@ function meetRun(array $s,callable $read,callable $classify):array {
 
 /* Calendar attachments provide a verified meeting-to-case mapping without reading notes. */
 function meetDiscoverCalendarAttachment(array $case,array $event,array $attachment):bool{
+ if(($case['service']??null)!=='registros')return false;
  if(($event['organizer']['self']??false)!==true||!empty($event['guestsCanModify'])||($event['status']??'')!=='confirmed'||($case['google_event']??'')!==($event['id']??null)||($case['end']??PHP_INT_MAX)>time())return false;
  if(($attachment['mimeType']??'')!=='application/vnd.google-apps.document'||!preg_match('/notas de gemini|notes by gemini|gemini notes|transcri(?:pt|p[cç]|pci)/iu',$attachment['title']??''))return false;
  $id=$attachment['fileId']??'';if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{10,200}$/D',$id))return false;
