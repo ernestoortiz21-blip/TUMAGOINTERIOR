@@ -4,6 +4,7 @@ declare(strict_types=1);
 if(!defined('DIR_PRIVATE')||!function_exists('tmiReviewAdminTarget')){http_response_code(404);exit;}
 require_once __DIR__.'/document-brand.php';
 const TMI_REPORT_PDF_MAX=10485760;
+require_once __DIR__.'/document-cases.php';
 function tmiReportPdfHash(string $bytes):string{
  if(strlen($bytes)>TMI_REPORT_PDF_MAX||!str_starts_with($bytes,'%PDF-')||!str_ends_with(rtrim($bytes),"%%EOF"))throw new DomainException('PDF no valido o demasiado grande.');
  return hash('sha256',$bytes);
@@ -42,7 +43,7 @@ function tmiReportPdfExportApproved(string $id,string $expected):void{
  $bytes=tmiReportPdfFetch(tmiDriveAccess(),$s['document']);
  $after=tmiReviewAdminRead($id);
  if($after!==$s)throw new DomainException('Documento o autorizacion cambiados durante la exportacion.');
- tmiLiveLedgerStore(function(array &$rows)use($id,$s,$after,$bytes){
+ tmiDocumentCaseStore(function(array &$rows)use($id,$s,$after,$bytes){
  foreach($rows as &$r)if($r['id']===$id){
  if(($r['report_review']??[])!==$s['record']||($r['preparation_authorization']??null)!==$s['authorization'])throw new DomainException('Expediente cambiado.');
  $p=tmiReportPdfPlan($r,$s['revision'],$after['revision'],$bytes);
@@ -89,7 +90,7 @@ function tmiReportPdfReviewedAction(string $id,string $expected,string $pdfHash,
  if(!preg_match('/^[a-f0-9]{64}$/D',$expected)||!preg_match('/^[a-f0-9]{64}$/D',$pdfHash)||($approve&&!$visual))throw new DomainException('Confirmacion de PDF requerida.');
  $s=tmiReviewAdminRead($id);
  if(!hash_equals($s['hash'],$expected))throw new DomainException('El documento ha cambiado.');
- return tmiLiveLedgerStore(function(array &$rows)use($id,$s,$pdfHash,$approve,$visual){
+ return tmiDocumentCaseStore(function(array &$rows)use($id,$s,$pdfHash,$approve,$visual){
  foreach($rows as &$r)if($r['id']===$id){
   if(($r['report_review']??[])!==$s['record']||($r['preparation_authorization']??null)!==$s['authorization'])throw new DomainException('Expediente cambiado.');
   $bytes=tmiReportPdfReadBytes($id,$pdfHash);
