@@ -2,8 +2,9 @@
 declare(strict_types=1);
 // Manual attestation of separately obtained evidence; never infer consent from payment.
 if(!defined('DIR_PRIVATE')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiConsentEligible(array $r):bool{
- return ($r['environment']??null)==='live'&&($r['status']??null)==='paid'&&($r['checkout_channel']??null)==='commercial'&&($r['pilot_one_euro']??false)===false&&($r['service']??null)==='registros'&&in_array($r['appointment_status']??'scheduled',['scheduled','completed'],true);
+ return ($r['environment']??null)==='live'&&($r['status']??null)==='paid'&&tmiDocumentCaseChannel($r)&&($r['pilot_one_euro']??false)===false&&($r['service']??null)==='registros'&&in_array($r['appointment_status']??'scheduled',['scheduled','completed'],true);
 }
 function tmiConsentRecord(array $r,array $permissions,string $ref,bool $verified,int $now):array{
  if(!tmiConsentEligible($r)||!$verified||$now<=0||!preg_match('/^[A-Za-z0-9_-]{8,160}$/D',$ref)||isset($r['preparation_authorization']))throw new DomainException('Registro de consentimiento no permitido.');
@@ -25,13 +26,13 @@ function tmiConsentAllows(array $r,array $keys):bool{
 function tmiConsentAdminSave(string $id,array $p,string $ref,bool $verified,bool $withdraw):void{
  tmiReviewAdminRequire();
  if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia invalida.');
- tmiLiveLedgerStore(function(array &$rows)use($id,$p,$ref,$verified,$withdraw){
+ tmiDocumentCaseStore(function(array &$rows)use($id,$p,$ref,$verified,$withdraw){
  foreach($rows as &$r)if($r['id']===$id){
  $r['preparation_authorization']=$withdraw?tmiConsentWithdraw($r,$ref,$verified,time()):tmiConsentRecord($r,$p,$ref,$verified,time());return;
  }throw new DomainException('Reserva no encontrada.');
  });
  if($withdraw){
-  try{tmiLiveLedgerStore(function(array &$rows)use($id){foreach($rows as &$r)if($r['id']===$id){
+  try{tmiDocumentCaseStore(function(array &$rows)use($id){foreach($rows as &$r)if($r['id']===$id){
    if(isset($r['drive_job']['documents']['01'],$r['document_handoff'])){tmiConsentBridgeWrite($r,true);$r['document_handoff']['revoked_at']=time();}
    return;
   }});}catch(Throwable $e){throw new DomainException('Retirada registrada localmente. No se pudo invalidar la ficha Drive; detenga todo trabajo ChatGPT y revise la ficha.');}
@@ -83,7 +84,7 @@ function tmiConsentBridgeWrite(array $r,bool $blocked=false):array{
 function tmiConsentBridgePublish(string $id,bool $verified):void{
  tmiReviewAdminRequire();
  if(!$verified||!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Confirmacion requerida.');
- tmiLiveLedgerStore(function(array &$rows)use($id){
+ tmiDocumentCaseStore(function(array &$rows)use($id){
  foreach($rows as &$r)if($r['id']===$id){
  $payload=tmiConsentBridgeWrite($r);
  if(($payload['state']??null)!=='manual_confirmation_required')throw new DomainException('No existe una tarea autorizada pendiente.');
@@ -96,7 +97,7 @@ function tmiConsentAdminRender(string $id,string $csrf):void{
  tmiReviewAdminRequire();
  echo '<section class="admin"><h2>Consentimientos del expediente</h2>';
  try{
- $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
+ $r=tmiDocumentCaseStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
  $a=$r['preparation_authorization']??null;
  if(!tmiConsentEligible($r)&&$a===null)throw new DomainException('No apto.');
  $labels=['preparation'=>'Preparacion espiritual y numerologica','transcription'=>'Grabacion o transcripcion autorizada','ai_processing'=>'Tratamiento mediante IA (proveedor informado)','sensitive_data'=>'Tratamiento explicito de datos sensibles','delivery'=>'Recepcion del informe por correo'];
