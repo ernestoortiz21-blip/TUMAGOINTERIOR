@@ -2,9 +2,10 @@
 declare(strict_types=1);
 // Pure preparation plan. No network calls, storage or delivery.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiSpiritualPreliminary')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiPreparationPlan(array $r,array $authorization,string $study):array{
  $key=tmiDriveExpedientKey($r);
- if(($r['checkout_channel']??null)!=='commercial'||($r['pilot_one_euro']??false)||($r['service']??null)!=='registros'||isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress']))throw new DomainException('Reserva de registros no apta.');
+ if(!tmiDocumentCaseChannel($r)||($r['pilot_one_euro']??false)||($r['service']??null)!=='registros'||isset($r['cancellation_in_progress'])||isset($r['reschedule_in_progress']))throw new DomainException('Reserva de registros no apta.');
  if(($authorization['reference']??null)!==$r['id']||($authorization['preparation']??null)!==true||($authorization['withdrawn']??null)!==false||!is_string($authorization['evidence_ref']??null)||!preg_match('/^[A-Za-z0-9_-]{8,160}$/D',$authorization['evidence_ref']))throw new DomainException('Autorización de preparación pendiente.');
  $job=$r['drive_job']??[];
  if(!isset($job['completed_at'])||isset($job['attempt']))throw new DomainException('Expediente no confirmado.');
