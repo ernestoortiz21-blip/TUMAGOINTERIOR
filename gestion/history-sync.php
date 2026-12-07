@@ -22,7 +22,12 @@ function tmiHistoryServerEvidence(string $id):?array{
  if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia inválida.');
  $file=DIR_PRIVATE.'/history-verified-'.$id.'.json';
  if(!file_exists($file)&&!is_link($file))return null;
- if(!tmiPreviewPrivateMode(DIR_PRIVATE,0700)||!tmiPreviewPrivateMode($file,0600))throw new DomainException('Evidencia local no privada.');
+ // A hosting-file-manager file may be 0644. The containing directory
+ // must still be 0700, with the same owner and no public traversal.
+ $mode=@fileperms($file);$owner=@fileowner($file);
+ if(!tmiPreviewPrivateMode(DIR_PRIVATE,0700)||!is_dir(DIR_PRIVATE)||!is_file($file)||is_link($file)
+    ||$mode===false||($mode&0022)!==0||$owner===false||$owner!==@fileowner(DIR_PRIVATE))
+  throw new DomainException('Evidencia local no privada.');
  $raw=file_get_contents($file,false,null,0,8193);
  if(!is_string($raw)||strlen($raw)>8192)throw new DomainException('Evidencia local inválida.');
  $e=json_decode($raw,true,12,JSON_THROW_ON_ERROR);
@@ -74,4 +79,27 @@ function tmiHistorySync(string $id):array{
  if(($fresh['appointment_status']??'scheduled')==='scheduled')$fresh['appointment_status']='completed';
  return ['status'=>'registered'];
  }throw new DomainException('Referencia no encontrada.');});
+}
+
+/** Bounded, CLI-only reconciliation of verified private history files. Never sends mail. */
+function tmiHistoryServerQueue():array{
+ $sum=['registered'=>0,'blocked'=>0];
+ if(PHP_SAPI!=='cli'||!tmiPreviewPrivateMode(DIR_PRIVATE,0700))return $sum;
+ $paths=glob(DIR_PRIVATE.'/history-verified-*.json',GLOB_NOSORT);
+ if(!$paths)return $sum;
+ $pending=manualStore(function(array &$rows):array{
+  $ids=[];foreach($rows as $r)if(!isset($r['manual_workflow']['history_receipt'])&&is_string($r['id']??null))$ids[$r['id']]=true;
+  return $ids;
+ });
+ $attempts=0;
+ foreach($paths as $p){
+  if(!preg_match('/^history-verified-([a-f0-9]{24})\.json$/D',basename($p),$m)||!isset($pending[$m[1]]))continue;
+  if($attempts++>=5)break;
+  try{
+   if(tmiHistoryServerEvidence($m[1])===null)continue;
+   $out=tmiHistorySync($m[1]);
+   if(($out['status']??null)==='registered')$sum['registered']++;
+  }catch(Throwable $e){$sum['blocked']++;}
+ }
+ return $sum;
 }
