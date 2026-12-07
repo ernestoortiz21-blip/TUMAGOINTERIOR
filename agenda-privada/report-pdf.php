@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Approved PDF export. Private storage only; no email or public download.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiReviewAdminTarget')){http_response_code(404);exit;}
+require_once __DIR__.'/document-brand.php';
 const TMI_REPORT_PDF_MAX=10485760;
 function tmiReportPdfHash(string $bytes):string{
  if(strlen($bytes)>TMI_REPORT_PDF_MAX||!str_starts_with($bytes,'%PDF-')||!str_ends_with(rtrim($bytes),"%%EOF"))throw new DomainException('PDF no valido o demasiado grande.');
@@ -95,6 +96,7 @@ function tmiReportPdfReviewedAction(string $id,string $expected,string $pdfHash,
   tmiReportPdfReviewArtifact($r,$s['revision'],$pdfHash,$bytes);
   if($approve){
    $r['report_review']=tmiReportReviewTransition($r,'pdf',$s['document'],$s['revision'],['visual_checked'=>$visual,'pdf_sha256'=>$pdfHash],time());
+   $r['report_review']['brand_approval']=tmiDocumentBrandAttestation($pdfHash,$visual,time());
    return '';
   }
   return $bytes;
