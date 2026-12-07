@@ -89,3 +89,17 @@ function meetRun(array $s,callable $read,callable $classify):array {
     }
     return $s;
 }
+
+/* Calendar attachments provide a verified meeting-to-case mapping without reading notes. */
+function meetDiscoverCalendarAttachment(array $case,array $event,array $attachment):bool{
+ if(($event['organizer']['self']??false)!==true||!empty($event['guestsCanModify'])||($event['status']??'')!=='confirmed'||($case['google_event']??'')!==($event['id']??null)||($case['end']??PHP_INT_MAX)>time())return false;
+ if(($attachment['mimeType']??'')!=='application/vnd.google-apps.document'||!preg_match('/notas de gemini|notes by gemini|gemini notes|transcri(?:pt|p[cç]|pci)/iu',$attachment['title']??''))return false;
+ $id=$attachment['fileId']??'';if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{10,200}$/D',$id))return false;
+ // Calendar event timestamp is discovery evidence, not the document revision.
+ // An actual Drive revision must be obtained before content authorization.
+ return meetStore(function(array &$rows)use($case,$id,$event){
+  if(isset($rows[$id])){if(empty($rows[$id]['case'])&&in_array($rows[$id]['status'],['pending','review'],true)){$rows[$id]['case']=$case['id'];return true;}return false;}
+  $rows[$id]=['id'=>$id,'version'=>'calendar-metadata-only','code'=>'Meet '.substr(hash('sha256',$id),0,8),'meeting_date'=>date('Y-m-d',$case['start']),'status'=>'metadata_pending','category'=>$case['service'],'case'=>$case['id'],'detected'=>time(),'warning'=>'Notas localizadas en Calendar. Pendiente verificar la versión de Drive y el consentimiento antes del análisis.'];
+  return true;
+ });
+}
