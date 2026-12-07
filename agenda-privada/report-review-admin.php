@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Private review controller: read-only provider calls; no PDF export or email.
 if(!defined('DIR_PRIVATE')||!function_exists('tmiReportReviewTransition')||!function_exists('tmiDocsRequest')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiReviewAdminRequire():void{
  if(session_status()!==PHP_SESSION_ACTIVE||!tmiAdminSessionFresh($_SESSION,time()))throw new DomainException('Acceso privado requerido.');
 }
@@ -21,7 +22,7 @@ function tmiReviewSynced(array $r,string $hash):bool{
 function tmiReviewAdminRead(string $id):array{
  tmiReviewAdminRequire();
  if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia invalida.');
- $r=tmiLiveLedgerStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
+ $r=tmiDocumentCaseStore(fn(array &$rows)=>tmiLiveFind($rows,$id));
  if(!tmiReportReviewEligible($r))throw new DomainException('Sesion realizada y consentimiento documentado requeridos.');
  $docId=tmiDriveId($r['drive_job']['documents']['03']??'');$token=tmiDriveAccess();
  $meta=tmiDriveRequest($token,'GET','/files/'.rawurlencode($docId).'?'.http_build_query(['fields'=>'id,mimeType,trashed,shared,driveId,parents,appProperties']));
@@ -41,7 +42,7 @@ function tmiReviewAdminSave(string $id,string $action,string $expected,array $ev
  if(!in_array($action,['submit','approve','return'],true)||!preg_match('/^[a-f0-9]{64}$/D',$expected))throw new DomainException('Accion no permitida.');
  $snap=tmiReviewAdminRead($id);
  if(!hash_equals($snap['hash'],$expected))throw new DomainException('El documento ha cambiado; abre de nuevo la revision.');
- tmiLiveLedgerStore(function(array &$rows)use($id,$action,$snap,$evidence){
+ tmiDocumentCaseStore(function(array &$rows)use($id,$action,$snap,$evidence){
   foreach($rows as &$row)if($row['id']===$id){$row['report_review']=tmiReviewAdminApply($snap,$row,$action,$evidence,time());return;}
   throw new DomainException('Reserva no encontrada.');
  });
