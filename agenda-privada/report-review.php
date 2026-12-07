@@ -2,9 +2,10 @@
 declare(strict_types=1);
 // Pure review state machine. No provider calls, sending or public release.
 if(!defined('DIR_PRIVATE')){http_response_code(404);exit;}
+require_once __DIR__.'/document-cases.php';
 function tmiReportReviewEligible(array $r):bool{
  $a=$r['preparation_authorization']??[];
- return ($r['environment']??null)==='live'&&($r['status']??null)==='paid'&&($r['checkout_channel']??null)==='commercial'&&($r['service']??null)==='registros'&&($r['pilot_one_euro']??false)===false&&($r['appointment_status']??'scheduled')==='completed'&&!isset($r['cancellation_in_progress'])&&!isset($r['reschedule_in_progress'])&&isset($r['drive_job']['completed_at'])&&!isset($r['drive_job']['attempt'])&&!isset($r['preparation_job']['attempt'])&&($a['reference']??null)===($r['id']??null)&&tmiConsentAllows($r,['preparation','transcription','ai_processing','sensitive_data'])&&($a['withdrawn']??null)===false&&is_string($a['evidence_ref']??null)&&trim($a['evidence_ref'])!=='';
+ return ($r['environment']??null)==='live'&&($r['status']??null)==='paid'&&tmiDocumentCaseChannel($r)&&($r['service']??null)==='registros'&&($r['pilot_one_euro']??false)===false&&($r['appointment_status']??'scheduled')==='completed'&&!isset($r['cancellation_in_progress'])&&!isset($r['reschedule_in_progress'])&&isset($r['drive_job']['completed_at'])&&!isset($r['drive_job']['attempt'])&&!isset($r['preparation_job']['attempt'])&&($a['reference']??null)===($r['id']??null)&&tmiConsentAllows($r,['preparation','transcription','ai_processing','sensitive_data'])&&($a['withdrawn']??null)===false&&is_string($a['evidence_ref']??null)&&trim($a['evidence_ref'])!=='';
 }
 function tmiReportReviewRevision(string $revision):string{
  if(!preg_match('/^[A-Za-z0-9._-]{8,512}$/D',$revision))throw new DomainException('Revision invalida');
