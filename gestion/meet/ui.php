@@ -82,7 +82,7 @@ function meetPanel(string $csrf):void {
     foreach($rows as $s){
         $name=meetPanelConsultantName($s,$names);
         echo '<article><strong>'.gh($name!==''?$name:$s['code']).'</strong>';
-        if($name!=='')echo '<p>Meet: '.gh($s['code']).'</p>';
+        if($name!=='')echo '<p>Código: '.gh($s['code']).'</p>';
         echo '<p>'.gh($labels[$s['status']]??'Estado por revisar').' · '.gh(MEET_TYPES[$s['category']]).'</p>';
         if($s['case'])echo '<p>Expediente '.gh($s['case']).'</p>';
         if(!empty($s['warning']))echo '<p class="notice">'.gh($s['warning']).'</p>';
