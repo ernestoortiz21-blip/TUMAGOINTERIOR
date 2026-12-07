@@ -15,6 +15,29 @@ function tmiHistoryValidate(array $r,array $h,array $receipt,array $folder,array
  $stages=$h['stages']??null;if(!is_array($stages)||!array_is_list($stages)||array_diff($stages,['preparation','preliminary','session','notes','report','approval','sent'])||array_diff(['session','notes','report','approval','sent'],$stages))return false;
  return true;
 }
+// Optional handoff from the hosting administrator for a verified private
+// historical receipt outside the website's per-file OAuth visibility. This
+// is a display-only source and is never writable from an HTTP request.
+function tmiHistoryServerEvidence(string $id):?array{
+ if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia inválida.');
+ $file=DIR_PRIVATE.'/history-verified-'.$id.'.json';
+ if(!file_exists($file)&&!is_link($file))return null;
+ // A hosting-file-manager file may be 0644. The containing directory
+ // must still be 0700, with the same owner and no public traversal.
+ $mode=@fileperms($file);$owner=@fileowner($file);
+ if(!tmiPreviewPrivateMode(DIR_PRIVATE,0700)||!is_dir(DIR_PRIVATE)||!is_file($file)||is_link($file)
+    ||$mode===false||($mode&0022)!==0||$owner===false||$owner!==@fileowner(DIR_PRIVATE))
+  throw new DomainException('Evidencia local no privada.');
+ $raw=file_get_contents($file,false,null,0,8193);
+ if(!is_string($raw)||strlen($raw)>8192)throw new DomainException('Evidencia local inválida.');
+ $e=json_decode($raw,true,12,JSON_THROW_ON_ERROR);
+ if(!is_array($e)||($e['format']??null)!=='owner_verified_history_v1')throw new DomainException('Formato histórico inválido.');
+ foreach(['history','receipt','folder','notes','pdf'] as $k){
+  if(!is_array($e[$k]??null))throw new DomainException('Evidencia local incompleta.');
+  if($k!=='history')tmiDriveId($e[$k]['id']??'');
+ }
+ return $e;
+}
 function tmiHistorySync(string $id):array{
  if(!preg_match('/^[a-f0-9]{24}$/D',$id))throw new DomainException('Referencia inválida.');
  $r=manualStore(function(array &$rows)use($id){foreach($rows as $r)if($r['id']===$id)return $r;return null;});
@@ -26,7 +49,12 @@ function tmiHistorySync(string $id):array{
  require_once __DIR__.'/../agenda-privada/drive-resources.php';
  require_once __DIR__.'/../agenda-privada/drive-resource-store.php';
  require_once __DIR__.'/../agenda-privada/google-docs.php';
- $token=tmiDriveAccess();$saved=tmiDriveResourceStore();$parent=tmiDriveId($saved['resources']['parent']??'');
+ $saved=tmiDriveResourceStore();$parent=tmiDriveId($saved['resources']['parent']??'');
+ $e=tmiHistoryServerEvidence($id);
+ if($e!==null){
+  $h=$e['history'];$receipt=$e['receipt'];$folder=$e['folder'];$notes=$e['notes'];$pdf=$e['pdf'];
+ }else{
+ $token=tmiDriveAccess();
  $fields='id,name,mimeType,parents,trashed,shared,driveId,ownedByMe,sha256Checksum';
  $q="name = 'TMI-HISTORY-".$id."' and trashed = false";
  $result=tmiDriveRequest($token,'GET','/files?'.http_build_query(['q'=>$q,'fields'=>'nextPageToken,incompleteSearch,files('.$fields.')','pageSize'=>10,'spaces'=>'drive']));
@@ -40,14 +68,38 @@ function tmiHistorySync(string $id):array{
  $h=json_decode($m[1],true,8,JSON_THROW_ON_ERROR);
  if(($h['folder']??null)!==$folder['id']||($h['case']??null)!==$id||($h['calendar_event']??null)!==($r['google_event']??null))throw new DomainException('Recibo no corresponde.');
  $notes=$get($h['notes']??'');$pdf=$get($h['pdf']??'');
+ }
  if(!tmiHistoryValidate($r,$h,$receipt,$folder,$notes,$pdf,$parent))throw new DomainException('Evidencias históricas no confirmadas.');
  return manualStore(function(array &$rows)use($r,$h,$receipt){foreach($rows as &$fresh)if($fresh['id']===$r['id']){
  if(isset($fresh['manual_workflow']['history_receipt']))return ['status'=>'already_registered'];
- if($fresh!==$r||isset($fresh['report_review'],$fresh['report_sync'])||(!empty($fresh['drive_job']['folder'])&&$fresh['drive_job']['folder']!==$h['folder']))throw new DomainException('Expediente cambiado; no se sobreescribe.');
+ if($fresh!==$r||(isset($fresh['report_review'])||isset($fresh['report_sync']))||(!empty($fresh['drive_job']['folder'])&&$fresh['drive_job']['folder']!==$h['folder']))throw new DomainException('Expediente cambiado; no se sobreescribe.');
  $w=$fresh['manual_workflow']??[];foreach($h['stages'] as $s)$w[$s]=['at'=>time(),'source'=>'historical_receipt'];
  $w['history_receipt']=$receipt['id'];$w['notes_id']=$h['notes'];$w['report_id']=$h['pdf'];$w['mail_ref']=$h['sent_ref'];$w['approval_ref']=$h['approval_ref'];$w['sender']=$h['sender'];$w['pdf_sha256']=$h['pdf_sha256'];
  $fresh['manual_workflow']=$w;$fresh['drive_job']['folder']=$h['folder'];
  if(($fresh['appointment_status']??'scheduled')==='scheduled')$fresh['appointment_status']='completed';
  return ['status'=>'registered'];
  }throw new DomainException('Referencia no encontrada.');});
+}
+
+/** Bounded, CLI-only reconciliation of verified private history files. Never sends mail. */
+function tmiHistoryServerQueue():array{
+ $sum=['registered'=>0,'blocked'=>0];
+ if(PHP_SAPI!=='cli'||!tmiPreviewPrivateMode(DIR_PRIVATE,0700))return $sum;
+ $paths=glob(DIR_PRIVATE.'/history-verified-*.json',GLOB_NOSORT);
+ if(!$paths)return $sum;
+ $pending=manualStore(function(array &$rows):array{
+  $ids=[];foreach($rows as $r)if(!isset($r['manual_workflow']['history_receipt'])&&is_string($r['id']??null))$ids[$r['id']]=true;
+  return $ids;
+ });
+ $attempts=0;
+ foreach($paths as $p){
+  if(!preg_match('/^history-verified-([a-f0-9]{24})\.json$/D',basename($p),$m)||!isset($pending[$m[1]]))continue;
+  if($attempts++>=5)break;
+  try{
+   if(tmiHistoryServerEvidence($m[1])===null)continue;
+   $out=tmiHistorySync($m[1]);
+   if(($out['status']??null)==='registered')$sum['registered']++;
+  }catch(Throwable $e){$sum['blocked']++;}
+ }
+ return $sum;
 }
