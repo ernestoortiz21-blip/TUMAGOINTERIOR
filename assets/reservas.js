@@ -20,10 +20,10 @@ document.addEventListener('click',e=>{
  if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
  const a=e.target.closest?.('a[href]');if(!a||a.hasAttribute('download')||a.target==='_blank')return;
  let url;try{url=new URL(a.href,location.href);}catch{return;}
- if(url.origin!==location.origin||url.pathname!=='/reservas/'||url.searchParams.get('step')!=='entry'||!['tarot','registros','umbral'].includes(url.searchParams.get('service')))return;
+ if(url.origin!==location.origin||url.pathname!=='/reservas/'||url.searchParams.get('step')!=='entry'||!['tarot','tarot-15','tarot-30','tarot-45','registros','umbral'].includes(url.searchParams.get('service')))return;
  if(!modal)build();if(modal.open)return;
  e.preventDefault();trigger=a;external.href=url.href;
- const calendar=new URL('/reservas/',location.origin);calendar.searchParams.set('service',url.searchParams.get('service'));calendar.searchParams.set('embed','1');
+ const calendar=new URL('/reservas/',location.origin);if(url.searchParams.get('service')==='tarot')calendar.searchParams.set('category','tarot');else calendar.searchParams.set('service',url.searchParams.get('service'));calendar.searchParams.set('embed','1');
  for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'])if(url.searchParams.has(k))calendar.searchParams.set(k,url.searchParams.get(k));
  frame.src=calendar.href;oldOverflow=document.documentElement.style.overflow;document.documentElement.style.overflow='hidden';modal.showModal();modal.querySelector('button').focus();
 });

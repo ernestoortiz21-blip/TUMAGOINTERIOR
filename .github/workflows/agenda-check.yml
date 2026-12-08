@@ -41,12 +41,17 @@ jobs:
           grep -q 'Tu Mago Interior' /tmp/agenda-home.html
           day=$(php -r 'date_default_timezone_set("Europe/Madrid"); define("TMI_AGENDA_INTERNAL",true); require "agenda-privada/booking-core.php"; for($i=1;$i<=30;$i++){ $d=date("Y-m-d",strtotime("+".$i." days")); if(tmiPreviewSlots($d,90)){echo $d;break;}}')
           test -n "$day"
-          curl -fsS "$base?service=tarot&zone=Pacific%2FChatham&date=$day" -o /tmp/agenda-calendar.html
+          curl -fsS "$base?service=tarot-45&zone=Pacific%2FChatham&date=$day" -o /tmp/agenda-calendar.html
           grep -q 'slot-hour' /tmp/agenda-calendar.html
+          grep -q '45 minutos' /tmp/agenda-calendar.html
+          grep -q '30,00' /tmp/agenda-calendar.html
+          curl -fsS "$base?category=tarot" -o /tmp/tarot-options.html
+          for amount in 15,00 25,00 30,00; do grep -q "$amount" /tmp/tarot-options.html; done
+          grep -q 'RECOMENDADA' /tmp/tarot-options.html
           grep -Eq '[0-9]{2}:[0-9]{2} (AM|PM)' /tmp/agenda-calendar.html
           grep -q 'Chatham' /tmp/agenda-calendar.html
           grep -q 'booking-zone-supported' /tmp/agenda-calendar.html
-          for svc in tarot registros umbral; do
+          for svc in tarot tarot-15 tarot-30 tarot-45 registros umbral; do
             for step in preview-form preview-payment preview-receipt; do
               curl -fsS "$base?step=$step&service=$svc&zone=Asia%2FKathmandu" -o /tmp/agenda-preview.html
               grep -q 'Vista previa de diseño' /tmp/agenda-preview.html
@@ -63,7 +68,7 @@ jobs:
             code=$(curl -sS -D /tmp/agenda-entry-headers -o /dev/null -w '%{http_code}' "$base?step=entry&service=$svc")
             test "$code" = 302
             case "$svc" in
-              tarot) grep -qi '^Location: https://calendly.com/ernestoortiz21/sesion-de-registros-akashicos-clone' /tmp/agenda-entry-headers ;;
+              tarot) grep -qi '^Location: /reservas/?category=tarot' /tmp/agenda-entry-headers ;;
               registros) grep -qi '^Location: https://calendly.com/ernestoortiz21/30min' /tmp/agenda-entry-headers ;;
               umbral) grep -qi '^Location: https://wa.me/' /tmp/agenda-entry-headers ;;
             esac

@@ -12,10 +12,12 @@ function tmiBookingEntry(string $method):never{
     if($method!=='GET'){http_response_code(405);header('Allow: GET');exit;}
     $service=is_string($_GET['service']??null)?$_GET['service']:'';
     if(!isset(SERVICES[$service])){header('Location: /#reservar',true,302);exit;}
+    if($service==='tarot'){$tags=['category'=>'tarot'];foreach(['utm_source','utm_medium','utm_campaign','utm_content','utm_term'] as $k){$v=$_GET[$k]??null;if(is_string($v)&&preg_match('/^[a-zA-Z0-9._~-]{1,120}$/D',$v))$tags[$k]=$v;}header('Location: /reservas/?'.http_build_query($tags),true,302);exit;}
     try{
         $p=tmiReleasePolicyConfig();
         $target=$p['website_booking_target']??'legacy';
         if($target==='legacy'){
+            if(in_array($service,TMI_TAROT_OPTIONS,true))throw new DomainException('Modalidad nueva pendiente de agenda comercial.');
             $destination=tmiBookingLegacyTarget($service);
             // Preserve only permitted campaign labels on the existing Calendly links.
             if($service!=='umbral'){

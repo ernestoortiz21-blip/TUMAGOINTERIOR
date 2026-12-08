@@ -33,13 +33,17 @@ if(in_array($step,['checkout','payment','return'],true)){
 }
 
 $descriptions=[
-'tarot'=>['Una sesión de reflexión y autoconocimiento a través del tarot.','/tarot-online/'],
+'tarot-15'=>['Una pregunta o situación concreta que quieras mirar con claridad.','/tarot-online/'],
+ 'tarot-30'=>['Explora varios aspectos de una situación personal.','/tarot-online/'],
+ 'tarot-45'=>['Un espacio más amplio para profundizar en lo que estás viviendo.','/tarot-online/'],
 'registros'=>['Un espacio de exploración espiritual y reflexión personal.','/#servicios'],
 'umbral'=>['Un encuentro para acompañar el cierre y comienzo de una etapa.','/el-umbral/']
 ];
-$services=[];foreach(SERVICES as $k=>$v)$services[$k]=[$v[0],$v[1].' minutos',number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.'),$descriptions[$k][0],$descriptions[$k][1]];
+$services=[];foreach(SERVICES as $k=>$v)if(tmiBookableService($k))$services[$k]=[$v[0],$v[1].' minutos',number_format(TMI_SERVICE_PRICES_CENTS[$k]/100,2,',','.'),$descriptions[$k][0],$descriptions[$k][1]];
 $h=fn(string $s)=>htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
 $service=is_string($_GET['service']??null)&&isset($services[$_GET['service']])?$_GET['service']:'';
+$tarotOnly=($_GET['category']??null)==='tarot'||($_GET['service']??null)==='tarot';
+if($tarotOnly&&$service==='')$services=array_intersect_key($services,array_flip(TMI_TAROT_OPTIONS));
 $zone=is_string($_GET['zone']??null)?$_GET['zone']:'Europe/Madrid';
 $zones=TMI_ZONES;
 if(!isset($zones[$zone]))$zone='Europe/Madrid';
@@ -93,7 +97,7 @@ if($method==='POST'){
 <main id="principal" class="wrap"><section class="intro<?=$service!==''?' compact-intro':''?>"><p class="eyebrow">01 / ELIGE TU ENCUENTRO</p><h1>Un espacio para<br><em>volver a ti.</em></h1><p>Selecciona la sesión que mejor encaje contigo. Todos los encuentros se realizan de forma individual y online.</p></section>
 <?php if(!$commercial):?><div class="status" role="status"><strong>Próximamente: nuestra nueva agenda.</strong><p>La contratación directa todavía no está habilitada. Puedes reservar ahora mediante el calendario habitual.</p><a class="button"<?=$embedded?' target="_top"':''?> href="/#reservar">Ir al calendario actual</a></div><?php endif;?>
 <?php if($service===''):?><section class="services" aria-label="Servicios y tarifas previstas">
-<?php foreach($services as $key=>$s):?><article class="service"><div class="sigil" aria-hidden="true"><span>✧</span></div><p class="eyebrow">SESIÓN INDIVIDUAL · ONLINE</p><h2><?=$h($s[0])?></h2><p><?=$h($s[3])?></p><div class="price"><strong><?=$h($s[2])?> €</strong><span><?=$h($s[1])?> · Google Meet</span></div><a class="detail"<?=$embedded?' target="_top"':''?> href="<?=$h($s[4])?>">Más información <span aria-hidden="true">↗</span></a><a class="button outline" href="<?=$h($url(['service'=>$key]))?>"><?=$commercial?'Consultar horarios':'Ver demostración de agenda'?></a></article><?php endforeach;?>
+<?php foreach($services as $key=>$s):?><article class="service"><div class="sigil" aria-hidden="true"><span>✧</span></div><p class="eyebrow"><?=$key==='tarot-45'?'RECOMENDADA · ':''?>SESIÓN INDIVIDUAL · ONLINE</p><h2><?=$h($s[0])?></h2><p><?=$h($s[3])?></p><div class="price"><strong><?=$h($s[2])?> €</strong><span><?=$h($s[1])?> · Google Meet</span></div><a class="detail"<?=$embedded?' target="_top"':''?> href="<?=$h($s[4])?>">Más información <span aria-hidden="true">↗</span></a><a class="button outline" href="<?=$h($url(['service'=>$key]))?>"><?=$commercial?'Consultar horarios':'Ver demostración de agenda'?></a></article><?php endforeach;?>
 </section><?php else:?><nav class="crumb" aria-label="Pasos de reserva"><a href="<?=$h($url([]))?>">← Cambiar servicio</a><span class="step-current">02 / Fecha y hora</span><span>03 / Tus datos</span><span>04 / Pago</span><span>05 / Confirmación</span></nav>
 <section class="demo"><aside class="summary"><img class="session-emblem" src="/assets/umbral-emblema.webp" width="64" height="64" alt=""><p class="eyebrow">TU SESIÓN</p><h2><?=$h($services[$service][0])?></h2><div class="session-meta"><p><?=$icon('clock')?> <?=$h($services[$service][1])?></p><p><?=$icon('video')?> Google Meet</p><p><?=$icon('globe')?> <?=$h($zones[$zone])?></p></div><div class="price"><strong><?=$h($services[$service][2])?> €</strong></div><p class="session-desc"><?=$h($services[$service][3])?></p></aside>
 <div class="scheduler"><h2>Elige fecha y hora</h2><?php if(!$commercial):?><p class="demo-note">Vista previa · sin reserva ni cobro real.</p><?php endif;?>
