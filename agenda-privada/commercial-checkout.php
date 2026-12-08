@@ -20,6 +20,7 @@ function tmiCommercialBegin(array $post,string $id,string $acceptedHash):array{
     $contract=tmiLiveContractSnapshot($legal);
     if(!hash_equals(hash('sha256',$contract),$acceptedHash))throw new DomainException('Las condiciones han cambiado; revísalas antes de continuar.');
     $f=tmiLiveFormValidate($post,$now,false);
+    if(!tmiBookableService($f['service']))throw new DomainException('Selecciona una de las modalidades vigentes.');
     $r=tmiCommercialRecord($f,$id,$now,$contract);
     if(!in_array(['start'=>$r['start'],'end'=>$r['end']],tmiPreviewSlots(date('Y-m-d',$r['start']),SERVICES[$r['service']][1]),true))throw new DomainException('Horario no válido.');
     tmiLiveLedgerStore(function(array &$rows)use($r){

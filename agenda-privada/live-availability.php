@@ -15,6 +15,7 @@ function tmiLiveExpire(array &$rows,int $now):int{
 }
 function tmiLiveSlotFree(array $rows,array $busy,int $a,int $b,int $now,?string $except=null):bool{
     if($a>=$b||$a<=$now)return false;
+    $a-=TMI_BOOKING_BUFFER_SECONDS;$b+=TMI_BOOKING_BUFFER_SECONDS;
     foreach($rows as $r)if($r['id']!==$except&&tmiLiveBlocks($r,$now)&&$r['start']<$b&&$r['end']>$a)return false;
     foreach($rows as $r)if($r['id']!==$except&&isset($r['reschedule_in_progress'])&&$r['reschedule_in_progress']['new_start']<$b&&$r['reschedule_in_progress']['new_end']>$a)return false;
     foreach($busy as $r)if($r['start']<$b&&$r['end']>$a)return false;
@@ -22,7 +23,7 @@ function tmiLiveSlotFree(array $rows,array $busy,int $a,int $b,int $now,?string 
 }
 function tmiLiveRequireGoogleBusy(int $a,int $b):array{
     if(!tmiGoogleBusyEnabled())throw new DomainException('Disponibilidad real de Google no autorizada.');
-    return tmiGoogleBusy($a,$b);
+    return tmiGoogleBusy($a-TMI_BOOKING_BUFFER_SECONDS,$b+TMI_BOOKING_BUFFER_SECONDS);
 }
 // Return only bookable start/end pairs, never event details or customer records.
 function tmiLiveAvailableSlots(string $service,string $date):array{
@@ -59,7 +60,11 @@ function tmiLiveAvailabilitySelfTest():int{
     $check(tmiLiveSlotFree([],[],$a,$b,$now));
     $check(!tmiLiveSlotFree([$r],[],$a,$b,$now));
     $check(!tmiLiveSlotFree([$r],[],$a-100,$a+100,$now));
-    $check(tmiLiveSlotFree([$r],[],$b,$b+100,$now));
+    $check(!tmiLiveSlotFree([$r],[],$b,$b+100,$now));
+    $check(!tmiLiveSlotFree([$r],[],$b+899,$b+1000,$now));
+    $check(tmiLiveSlotFree([$r],[],$b+900,$b+1000,$now));
+    $check(!tmiLiveSlotFree([], [['start'=>$a,'end'=>$b]],$b+899,$b+1000,$now));
+    $check(tmiLiveSlotFree([], [['start'=>$a,'end'=>$b]],$b+900,$b+1000,$now));
     $check(tmiLiveSlotFree([$r],[],$a,$b,2000));
     $check(!tmiLiveSlotFree([], [['start'=>$a,'end'=>$b]],$a,$b,$now));
     $check(tmiLiveSlotFree([$r],[],$a,$b,$now,$r['id']));

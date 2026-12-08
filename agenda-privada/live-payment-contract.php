@@ -40,7 +40,7 @@ function tmiLiveRequestId(string $id,string $operation):string{
 function tmiLiveContractSelfTest():int{
     $count=0;
     $reject=function(callable $fn)use(&$count){try{$fn();}catch(DomainException $e){$count++;return;}throw new RuntimeException('Negative case accepted');};
-    foreach(['tarot'=>'30.00','registros'=>'65.00','umbral'=>'60.00'] as $s=>$amount){
+    foreach(['tarot'=>'30.00','tarot-15'=>'15.00','tarot-30'=>'25.00','tarot-45'=>'30.00','registros'=>'65.00','umbral'=>'60.00'] as $s=>$amount){
         $r=['id'=>str_repeat('a',24),'environment'=>'live','service'=>$s,'price_cents'=>TMI_SERVICE_PRICES_CENTS[$s],'order'=>'ORDER123456'];
         $o=['id'=>$r['order'],'status'=>'COMPLETED','purchase_units'=>[['reference_id'=>$r['id'],'amount'=>['currency_code'=>'EUR','value'=>$amount],'payee'=>['merchant_id'=>'MERCHANT123'],'payments'=>['captures'=>[['id'=>'CAPTURE1234','status'=>'COMPLETED','amount'=>['currency_code'=>'EUR','value'=>$amount]]]]]]];
         if(tmiLiveOrderPayload($r)['purchase_units'][0]['amount']['value']!==$amount||tmiLiveVerifiedCapture($o,$r,'MERCHANT123')!=='CAPTURE1234')throw new RuntimeException('Positive case failed');$count++;
