@@ -85,6 +85,10 @@ try{
  $body.="\n\nRevisa, aprueba o elimina la reflexión aquí:\n".SITE.'/blog/comments.php?action=moderate&token='.$token."\n\nNo compartas este enlace privado.";
  $headers=['From'=>'Tu Mago Interior <'.$c['sender'].'>','MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64'];
  $sent=false;try{$sent=@mail($c['privacy_email'],'Nueva reflexion pendiente',chunk_split(base64_encode($body)),$headers);}catch(Throwable $err){}
- if(!$sent)error_log('TMI comments: moderation email delivery failed');
+ if(!$sent){
+  state($c,function(&$s)use($token){$hash=hash('sha256',$token);foreach($s['comments'] as $id=>$row)if($row['status']==='pending'&&hash_equals($row['token'],$hash)){unset($s['comments'][$id]);break;}});
+  error_log('TMI comments: moderation email delivery failed');
+  reply(['ok'=>false,'message'=>'No pudimos registrar tu reflexión en este momento. Inténtalo más tarde.'],503);
+ }
  reply(['ok'=>true,'message'=>'Gracias por compartir tu reflexión. Queda pendiente de revisión antes de publicarse.']);
 }catch(Throwable $err){error_log('TMI comments: '.$err->getMessage());reply(['ok'=>false,'message'=>'El espacio de reflexiones no está disponible en este momento. Inténtalo más tarde.'],503);}
