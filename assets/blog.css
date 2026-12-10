@@ -17,3 +17,20 @@
 .newsletter-feedback[data-state="pending"] .newsletter-feedback-icon{border-right-color:transparent;animation:newsletter-spin 1.2s linear infinite}
 @keyframes newsletter-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.newsletter-feedback-icon{animation:none!important}}
+
+
+/* Reflections — same editorial palette and typography. */
+.article .tmi-reflections{margin:38px 0 0;padding:clamp(20px,4vw,36px);border:1px solid var(--line);background:linear-gradient(135deg,#faf7f1,#f8f3fa);text-align:left}
+.tmi-reflections h2,.tmi-reflection-dialog h2{font-family:var(--serif);font-weight:400;color:var(--purple)}
+.tmi-reflections p{margin:10px 0 18px}.tmi-reflections .btn{font-family:var(--sans)}
+.tmi-reflection-dialog{position:fixed;inset:0;margin:auto;width:min(560px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;border:1px solid var(--metal);padding:clamp(20px,5vw,36px);background:#fff;color:var(--ink);box-shadow:0 12px 70px #29232a38}
+.tmi-reflection-dialog::backdrop{background:#29232a80;backdrop-filter:blur(3px)}
+.tmi-reflection-dialog .tmi-close{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--gold);background:transparent;color:var(--gold);font:24px/1 var(--sans);cursor:pointer;padding:0}
+.tmi-reflection-dialog h2{padding-right:26px;margin:12px 0}.tmi-reflection-dialog p{margin:8px 0 16px}
+.tmi-reflection-dialog form{display:grid;gap:12px}.tmi-reflection-dialog label{display:grid;gap:4px;font-size:.88rem;color:var(--purple)}
+.tmi-reflection-dialog input:not([type=checkbox]),.tmi-reflection-dialog textarea{display:block;width:100%;border:1px solid var(--line);border-radius:0;padding:10px 12px;background:#fff;color:var(--ink);font:inherit;font-size:16px}
+.tmi-reflection-dialog textarea{resize:vertical;min-height:110px}.tmi-reflection-dialog .tmi-check{display:flex;align-items:flex-start;gap:8px}.tmi-check input{flex:0 0 auto;margin-top:5px}
+.tmi-reflection-dialog .tmi-hp{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}.tmi-reflection-dialog .tmi-feedback{min-height:1.5em;margin:0;color:var(--purple);font-size:.88rem}
+.tmi-reflection-dialog .btn:disabled{opacity:.55;cursor:wait}.tmi-reflection-dialog a{text-decoration:underline}
+.tmi-reflections .tmi-comment{padding:14px 0;border-top:1px solid var(--line)}.tmi-comment strong{color:var(--purple)}.tmi-comment time{font-size:.75rem;color:var(--muted);margin-left:8px}.tmi-comment p{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.tmi-reflections .tmi-comment-list{margin-top:22px}.tmi-reflections .tmi-comment-list h3{margin-bottom:10px}
