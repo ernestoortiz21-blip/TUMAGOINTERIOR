@@ -15,8 +15,11 @@ function tmiGoogleConfig():array{
 function tmiGoogleState(callable $fn):mixed{
  $file=DIR_PRIVATE.'/google-state.json';$lock=DIR_PRIVATE.'/google-state.lock';
  if(is_link($file)||is_link($lock))throw new RuntimeException('Google storage');
- $fp=@fopen($lock,'c+b');if(!$fp)throw new RuntimeException('Google lock');
+ $oldMask=umask(0077);
+ try{$fp=@fopen($lock,'c+b');}finally{umask($oldMask);}
+ if(!$fp)throw new RuntimeException('Google lock');
  try{
+  clearstatcache(true,$lock);
   if(!tmiPreviewPrivateMode($lock,0600)||!flock($fp,LOCK_EX))throw new RuntimeException('Google lock');
   $data=[];if(file_exists($file)){if(!tmiPreviewPrivateMode($file,0600))throw new RuntimeException('Google permissions');$data=json_decode((string)file_get_contents($file),true,16,JSON_THROW_ON_ERROR);if(!is_array($data))throw new RuntimeException('Google storage');}
   $old=$data;$out=$fn($data);
